@@ -185,6 +185,8 @@ def review_sheet(folder):
     return out
 
 FADE = 0.4      # seconds of crossfade between pictures
+CUT_MIN = 3.5   # an AI clip on screen this long cuts halfway to a closer shot
+CUT_ZOOM = 1.3  # how much closer (1.3 = a medium shot)
 TRANS = 0.5     # seconds of a transition (fade, iris, push, zoom) between pictures
 MARGIN = 1.14   # pictures are made this much bigger than the frame, so the camera has room to move
 MOVES = ("in", "pan_right", "out", "pan_left", "in_up", "pan_down")   # flat moves (no depth model)
@@ -486,10 +488,18 @@ class PictureTrack:
                     stretch = min(1.35, max(1.0, need / have)) if have else 1.0
                 self.clips[s["id"]] = Clip(s["file"], self.fps, stretch=stretch)
             img, over = self.clips[s["id"]].at(local)
-            if over > 0:   # the clip has ended: a slow push-in on its last frame until the next picture
-                z = 1 + 0.02 * over
+            z, cy = 1 + 0.02 * max(0.0, over), H / 2   # ended: a slow push-in on its last frame until the next picture
+            span = s["t1"] - s["t0"]
+            ai = "/clips/" in s["file"].replace(os.sep, "/")
+            from critters import KINDS
+            grounded = all(not (k in KINDS and KINDS[k][4]) for k in cast_kinds(s))   # fliers sit high: they'd be cut off
+            if ai and grounded and span >= CUT_MIN and local >= span * 0.5:
+                # a cut to a closer shot halfway through, like an edited cartoon (wide -> medium)
+                z, cy = z * CUT_ZOOM, H * 0.56
+            if z > 1.001:
                 cw, ch = W / z, H / z
-                img = img.resize((W, H), Image.BILINEAR, box=((W - cw) / 2, (H - ch) / 2, (W + cw) / 2, (H + ch) / 2))
+                top = min(H - ch, max(0.0, cy - ch / 2))
+                img = img.resize((W, H), Image.BILINEAR, box=((W - cw) / 2, top, (W + cw) / 2, top + ch))
             return img.convert("RGBA")
         p = smooth(local / max(1.0, s["t1"] - s["t0"] + FADE))
         px = self.parallax(s)

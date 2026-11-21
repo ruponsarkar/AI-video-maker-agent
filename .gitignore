@@ -41,6 +41,7 @@ music.m4a
 
 # rhymes: generated media (cast.json, settings.json and the character art stay in git)
 rhymes/voices/
+rhymes/batch.log
 rhymes/cast.png
 rhymes/cast_art/*_cut.png
 

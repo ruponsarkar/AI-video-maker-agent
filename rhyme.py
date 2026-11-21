@@ -5,6 +5,9 @@ Snack Code and from the story serial.
     python rhyme.py ideas ["animals"]          # rhyme ideas -> rhyme/ideas.txt
     python rhyme.py new "Medhak Ki Chhalang"   # a new original rhyme: lyrics.txt + review.md  (--about "...",
                                                # --pick N from ideas.txt, --lyrics my.txt for your own words, --tempo 100)
+    python rhyme.py new --pick 2,3,5 [--make]  # several ideas at once (also --pick 2-5); --make: then the whole
+                                               # videos one after the other (overnight). A failed song is skipped.
+    python rhyme.py make a-slug b-slug c-slug  # several songs one after the other; summary in rhymes/batch.log
     python rhyme.py story <slug>               # what the rhyme means, line by line -> story.md (two agents:
                                                # explainer + checker; make/new/pictures run it; --redo asks again)
     python rhyme.py pictures <slug>            # plan the pictures (pictures.md) and draw them with the local image
@@ -436,6 +439,92 @@ def new(title, about):
     return slug
 
 
+def step(cmd, folder):
+    """One command on one song."""
+    if cmd == "sync":
+        sync(folder)
+    elif cmd == "voice":
+        sync(folder, quiet=True)
+        voice(folder)
+    elif cmd == "guide":
+        sync(folder, quiet=True)
+        render(folder, guide=True)
+    elif cmd == "pictures":
+        sync(folder, quiet=True)
+        if "--no-model" not in sys.argv:
+            story(folder, show=False)
+        pictures(folder, ask_model="--no-model" not in sys.argv)
+        draw(folder)
+        print(f"  Next: look at {os.path.relpath(folder, ROOT)}/images/review.jpg, then "
+              f"python rhyme.py render {os.path.basename(folder)} --preview")
+    elif cmd == "render":
+        sync(folder, quiet=True)
+        if settings().get("singing") == "ai_song" and os.path.exists(os.path.join(folder, "audio", "song.wav")):
+            import align
+            if not align.fresh(folder):
+                print("  updating the song timing and edit ...", flush=True)
+                align.run(folder)
+        refresh_pictures(folder)
+        render(folder)
+    elif cmd == "story":
+        sync(folder, quiet=True)
+        if "--redo" in sys.argv and os.path.exists(os.path.join(folder, "story.json")):
+            os.remove(os.path.join(folder, "story.json"))
+        story(folder)
+    elif cmd == "kit":
+        kit(folder)
+    elif cmd == "clips":
+        gpu_check()
+        sync(folder, quiet=True)
+        refresh_pictures(folder)
+        clips(folder)
+        print(f"  Next: python rhyme.py render {os.path.basename(folder)}")
+    elif cmd == "song":
+        sync(folder, quiet=True)
+        song(folder, new_take=True)
+        print(f"  Listen: {os.path.relpath(folder, ROOT)}/audio/song.wav (the last take is song_previous.wav), "
+              f"then python rhyme.py render {os.path.basename(folder)}")
+    elif cmd == "make":
+        wants_clips = (settings().get("ai_clips", True) and clips_ready() and "--drawn" not in sys.argv
+                       and "--no-clips" not in sys.argv and "--preview" not in sys.argv)
+        if wants_clips:
+            gpu_check()
+        sync(folder)
+        if "--drawn" not in sys.argv:
+            story(folder, show=False)   # what each line means and who is in it, BEFORE any picture
+        if os.path.exists(os.path.join(folder, "pictures.json")):
+            pictures(folder)    # re-plans only lines whose meaning/cast changed (your edits stay)
+        elif settings().get("ai_pictures", True) and "--drawn" not in sys.argv:
+            pictures(folder)    # a local model plans the pictures (then it's unloaded)
+        if "--drawn" not in sys.argv:
+            draw(folder)        # the image model fills in what's missing (then it's unloaded)
+        if settings().get("singing") == "ai_song" and ai_song_ready() and "--chant" not in sys.argv:
+            song(folder)        # real singing: the AI song (voice + music), then Whisper finds each line
+        else:
+            voice(folder)
+        if (settings().get("ai_clips", True) and "--drawn" not in sys.argv and "--no-clips" not in sys.argv
+                and "--preview" not in sys.argv):
+            # real cartoon motion for every picture (hours: an overnight job). Without them the video would be
+            # the old flat look, so make stops here instead of quietly rendering that.
+            if not clips(folder) and "--allow-2d" not in sys.argv:
+                slug = os.path.basename(folder)
+                raise SystemExit(
+                    f"\nStopped before the video: some 3D clips are missing (see "
+                    f"{os.path.relpath(folder, ROOT)}/images/clips/make.log).\n"
+                    f"Close the browser and other big programs, then run\n"
+                    f"  python rhyme.py make {slug}\nagain (finished clips are kept). "
+                    f"To render anyway with the missing pictures as camera moves: add --allow-2d")
+        render(folder)
+        if "--preview" not in sys.argv:
+            kit(folder)
+            print(f"\nDone. Watch {os.path.relpath(folder, ROOT)}/output/rhyme.mp4, then: "
+                  f"python rhyme.py upload {os.path.basename(folder)} --channel @YourKidsChannel")
+    else:
+        print(__doc__)
+        return
+
+
+
 # ------------------------------------------------------------------ main
 def main():
     if len(sys.argv) < 2 or sys.argv[1] in ("-h", "--help", "help"):
@@ -452,15 +541,43 @@ def main():
         return
     if cmd == "new":
         title, about = (rest[0] if rest else None), flag("--about", "")
+        about = about if isinstance(about, str) else ""
         if isinstance(flag("--pick"), str):
             rows = read_ideas()
-            k = int(flag("--pick")) - 1
-            if not 0 <= k < len(rows):
-                raise SystemExit("No such number in rhyme/ideas.txt. See: python rhyme.py ideas")
-            title, about = rows[k][0], about if isinstance(about, str) and about else rows[k][1]
+            picks = pick_numbers(flag("--pick"), len(rows))
+            if len(picks) > 1 or "--make" in sys.argv:
+                # several at once (and --make: the whole videos, one after the other, e.g. overnight)
+                slugs = []
+                for n in picks:
+                    t, a = rows[n - 1]
+                    slug = slugify(t)
+                    if (os.path.exists(os.path.join(SONGS, slug, "output", "rhyme.mp4")) and "--make" in sys.argv
+                            and "--force" not in sys.argv):
+                        print(f"\n  {n}. {t}: already made (output/rhyme.mp4), skipped. To make it again: "
+                              f"python rhyme.py make {slug}")
+                        continue
+                    if os.path.exists(os.path.join(SONGS, slug, "lyrics.txt")) and "--force" not in sys.argv:
+                        print(f"\n  {n}. {t}: lyrics.txt is already there, kept (--force writes it again)")
+                    else:
+                        print(f"\n################ idea {n}: {t} ################", flush=True)
+                        try:
+                            new(t, a)
+                        except SystemExit as e:
+                            print(f"  {t}: not written ({e}); going on")
+                            continue
+                    slugs.append(slug)
+                if "--make" in sys.argv:
+                    if not slugs:
+                        raise SystemExit("Nothing to make: every picked idea is already made. See: python rhyme.py ideas")
+                    run_all("make", [os.path.join(SONGS, x) for x in slugs])
+                else:
+                    print(f"\nRead each story.md + lyrics.txt, then make them all, one after the other:\n"
+                          f"  python rhyme.py make {' '.join(slugs)}")
+                return
+            title, about = rows[picks[0] - 1][0], about or rows[picks[0] - 1][1]
         if not title:
             raise SystemExit('Give a title: python rhyme.py new "Medhak Ki Chhalang"')
-        new(title, about if isinstance(about, str) else "")
+        new(title, about)
         return
     if cmd == "list":
         for slug in sorted(os.listdir(SONGS)):
@@ -482,88 +599,59 @@ def main():
     if cmd == "upload":
         upload(folders)
         return
-    for folder in folders:
-        if cmd == "sync":
-            sync(folder)
-        elif cmd == "voice":
-            sync(folder, quiet=True)
-            voice(folder)
-        elif cmd == "guide":
-            sync(folder, quiet=True)
-            render(folder, guide=True)
-        elif cmd == "pictures":
-            sync(folder, quiet=True)
-            if "--no-model" not in sys.argv:
-                story(folder, show=False)
-            pictures(folder, ask_model="--no-model" not in sys.argv)
-            draw(folder)
-            print(f"  Next: look at {os.path.relpath(folder, ROOT)}/images/review.jpg, then "
-                  f"python rhyme.py render {os.path.basename(folder)} --preview")
-        elif cmd == "render":
-            sync(folder, quiet=True)
-            if settings().get("singing") == "ai_song" and os.path.exists(os.path.join(folder, "audio", "song.wav")):
-                import align
-                if not align.fresh(folder):
-                    print("  updating the song timing and edit ...", flush=True)
-                    align.run(folder)
-            refresh_pictures(folder)
-            render(folder)
-        elif cmd == "story":
-            sync(folder, quiet=True)
-            if "--redo" in sys.argv and os.path.exists(os.path.join(folder, "story.json")):
-                os.remove(os.path.join(folder, "story.json"))
-            story(folder)
-        elif cmd == "kit":
-            kit(folder)
-        elif cmd == "clips":
-            gpu_check()
-            sync(folder, quiet=True)
-            refresh_pictures(folder)
-            clips(folder)
-            print(f"  Next: python rhyme.py render {os.path.basename(folder)}")
-        elif cmd == "song":
-            sync(folder, quiet=True)
-            song(folder, new_take=True)
-            print(f"  Listen: {os.path.relpath(folder, ROOT)}/audio/song.wav (the last take is song_previous.wav), "
-                  f"then python rhyme.py render {os.path.basename(folder)}")
-        elif cmd == "make":
-            wants_clips = (settings().get("ai_clips", True) and clips_ready() and "--drawn" not in sys.argv
-                           and "--no-clips" not in sys.argv and "--preview" not in sys.argv)
-            if wants_clips:
-                gpu_check()
-            sync(folder)
-            if "--drawn" not in sys.argv:
-                story(folder, show=False)   # what each line means and who is in it, BEFORE any picture
-            if os.path.exists(os.path.join(folder, "pictures.json")):
-                pictures(folder)    # re-plans only lines whose meaning/cast changed (your edits stay)
-            elif settings().get("ai_pictures", True) and "--drawn" not in sys.argv:
-                pictures(folder)    # a local model plans the pictures (then it's unloaded)
-            if "--drawn" not in sys.argv:
-                draw(folder)        # the image model fills in what's missing (then it's unloaded)
-            if settings().get("singing") == "ai_song" and ai_song_ready() and "--chant" not in sys.argv:
-                song(folder)        # real singing: the AI song (voice + music), then Whisper finds each line
-            else:
-                voice(folder)
-            if (settings().get("ai_clips", True) and "--drawn" not in sys.argv and "--no-clips" not in sys.argv
-                    and "--preview" not in sys.argv):
-                # real cartoon motion for every picture (hours: an overnight job). Without them the video would be
-                # the old flat look, so make stops here instead of quietly rendering that.
-                if not clips(folder) and "--allow-2d" not in sys.argv:
-                    slug = os.path.basename(folder)
-                    raise SystemExit(
-                        f"\nStopped before the video: some 3D clips are missing (see "
-                        f"{os.path.relpath(folder, ROOT)}/images/clips/make.log).\n"
-                        f"Close the browser and other big programs, then run\n"
-                        f"  python rhyme.py make {slug}\nagain (finished clips are kept). "
-                        f"To render anyway with the missing pictures as camera moves: add --allow-2d")
-            render(folder)
-            if "--preview" not in sys.argv:
-                kit(folder)
-                print(f"\nDone. Watch {os.path.relpath(folder, ROOT)}/output/rhyme.mp4, then: "
-                      f"python rhyme.py upload {os.path.basename(folder)} --channel @YourKidsChannel")
-        else:
-            print(__doc__)
-            return
+    run_all(cmd, folders)
+
+
+def pick_numbers(text, count):
+    """'2,3,5' or '2-5' or '2-4,7' -> [2, 3, 5]"""
+    out = []
+    for part in str(text).replace(" ", "").split(","):
+        if re.fullmatch(r"\d+-\d+", part):
+            x, y = map(int, part.split("-"))
+            out += list(range(x, y + 1))
+        elif part.isdigit():
+            out.append(int(part))
+        elif part:
+            raise SystemExit(f"'{part}' is not a number: use --pick 2,3,5 or --pick 2-5")
+    bad = [n for n in out if not 1 <= n <= count]
+    if bad:
+        raise SystemExit(f"No such number in rhyme/ideas.txt: {bad}. See: python rhyme.py ideas")
+    return list(dict.fromkeys(out))
+
+
+def run_all(cmd, folders):
+    """One song: as before. Several (an overnight batch): one after the other; a song that fails is skipped and
+    the next one starts. A summary at the end, also in rhymes/batch.log."""
+    if len(folders) == 1:
+        step(cmd, folders[0])
+        return
+    import time
+    import traceback
+    log = os.path.join(DATA, "batch.log")
+    results = []
+    with open(log, "a", encoding="utf-8") as f:
+        f.write(f"\n=== {time.strftime('%Y-%m-%d %H:%M')} {cmd}: {', '.join(os.path.basename(x) for x in folders)}\n")
+    for k, folder in enumerate(folders, 1):
+        slug, t0 = os.path.basename(folder), time.time()
+        print(f"\n################ {k}/{len(folders)}: {slug} ################", flush=True)
+        try:
+            step(cmd, folder)
+            result = "done"
+        except SystemExit as e:
+            result = f"stopped: {str(e).strip().splitlines()[0] if str(e).strip() else 'see above'}"
+        except Exception as e:  # noqa: BLE001
+            traceback.print_exc()
+            result = f"error: {type(e).__name__}: {e}"
+        line = f"{slug}: {result} ({(time.time() - t0) / 60:.0f} min)"
+        results.append(line)
+        with open(log, "a", encoding="utf-8") as f:
+            f.write(line + "\n")
+        if not result.startswith("done") and k < len(folders):
+            print(f"\n  {slug} {result}. Going on with the next song.", flush=True)
+    print("\n================ batch finished ================")
+    for line in results:
+        print("  " + line)
+    print(f"  (also in {os.path.relpath(log, ROOT)})")
 
 
 if __name__ == "__main__":

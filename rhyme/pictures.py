@@ -292,7 +292,9 @@ def build(folder, ask_model=True):
             old.setdefault((s["role"], s["text"]), s)
     for s in plan:   # the line's meaning or cast changed (story.json): plan it again and draw its AI picture again
         before = old.get((s["role"], s["text"]))
-        if before and (before.get("story_key") != s.get("story_key") or before.get("cast") != s["cast"]):
+        if "same_as" in s or (before and before.get("id") != s["id"]):
+            continue   # a repeat reuses the first one's picture: only that first one may change it
+        if before and s.get("story_key") and (before.get("story_key") != s["story_key"] or before.get("cast") != s["cast"]):
             ai = find_file(folder, before["id"])
             if ai and os.path.basename(ai) == before.get("ai_file"):   # only the AI's own file, never yours
                 os.remove(ai)

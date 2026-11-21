@@ -50,5 +50,17 @@
  "lion": {
   "seed": 441,
   "look": "a cute lion cub with a fluffy golden mane, big amber eyes, a big smile"
+ },
+ "butterfly": {
+  "seed": 1000,
+  "look": "a butterfly with big round wings in orange, pink and purple with white dots"
+ },
+ "parrot": {
+  "seed": 371717297,
+  "look": "a bright green parrot with a red curved beak and a touch of blue on its wings"
+ },
+ "duck": {
+  "seed": 731458562,
+  "look": "a fluffy yellow duckling with an orange beak and orange feet"
  }
 }

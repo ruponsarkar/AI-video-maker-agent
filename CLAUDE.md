@@ -119,9 +119,16 @@ Never run Ollama and the voice model at the same time (VRAM). Disk space is limi
   picture. new: unclear lines rewritten once (mend_unclear). Clips: prompt motion = story doing, CAMERAS per shot,
   own clip per chorus repeat (>=2 s), lines >~6 s get a continuation clip from the last frame; no forwards-backwards
   loop (Clip stretch <=1.35x, then push-in on the last frame). Lion Ki Ladoo had no lion before this.
+  Golu (settings "companion", default boy) is in every line's who; agent 4 director (qwen) writes doing as Golu +
+  the song's characters acting it out together. Agent 5 scene_check.py (qwen) reviews every shot (understandable,
+  faithful, possible, continuity, visible action, story flow), rewrites bad ones, rechecks those; video_story +
+  scene_review in story.json/story.md. ground_place(): a shot with a ground character is never 'sky'. VERSION 5. story VERSION bump re-asks only songs without output/rhyme.mp4;
+  old keys (version inside the md5) still load. pictures.build never re-plans from a repeat (same_as): a repeat's
+  different story_key once deleted titli p06 (restored from p06_start.png). motion: mid-clip cut to 1.3x when
+  span >= 3.5 s and no fliers. video.py karaoke: LYRIC_SIZE 38, LYRIC_ALPHA 0.85, faint pill.
 - align.py also edits the AI song (song_edit.wav): intro 3 s, breaks <= ~2.5 s, short ending, crossfades; Whisper
   words cached in audio/song_words.json, EDIT_VERSION bump re-edits old songs. video.py: stereo, -14 LUFS loudnorm,
-  word stickers (lyrics.WHO + STICKER_WORDS), beat bounce in chorus, AI clips loop forwards-backwards.
+  word stickers (lyrics.WHO + STICKER_WORDS), beat bounce in chorus, AI clips play once forwards.
 - Music (tune.py) is on one tempo grid; video.py puts every line on a bar and time-stretches the chant (pitch kept).
   Chatterbox can't sing: sing.py (pyworld/WORLD) re-pitches the chant per syllable onto a melody that fits tune.py's
   chords (2 bars a line, same tune per verse; --chant = old chant). Whisper clarity: chant 0.95, sung ~0.65. Owner singing to output/guide.wav as audio/vocals.wav replaces it

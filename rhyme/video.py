@@ -176,6 +176,9 @@ def word_times(line, tokens):
 # words that make a sticker pop up when they're sung (besides the characters' own names: lyrics.WHO)
 STICKER_WORDS = {"heart": ["प्यार", "प्यारी", "प्यारा", "प्यारे", "प्रेम", "ममता", "दुलार", "लाड़"],
                  "zzz": ["सो", "सोए", "सोओ", "सोना", "सोजा", "नींद", "निंदिया", "लोरी", "सपने", "सपनों"]}
+LYRIC_SIZE = 38        # karaoke words (was 54): small, so the cartoon is the star
+LYRIC_ALPHA = 0.85     # how solid the words are (1 = fully)
+LYRIC_BOX_ALPHA = 80   # the faint pill behind them (0-255; was a white box at 215)
 STICKER_LIFE = 1.8   # seconds on screen
 
 
@@ -399,38 +402,43 @@ class Song:
         if not tokens:
             return
         times = word_times(cur, tokens)
-        size = 54
+        size = LYRIC_SIZE
         f = font(size)
-        while f.getlength(text) > W - 420 and size > 36:
-            size -= 3
+        while f.getlength(text) > W - 560 and size > 26:
+            size -= 2
             f = font(size)
-        big = font(int(size * 1.22))
+        big = font(int(size * 1.15))
         now_k = next((k for k, (ws, we) in enumerate(times) if ws - 0.05 <= t < we + 0.1), None)
         widths = [(big if k == now_k else f).getlength(w) for k, w in enumerate(tokens)]
         gap = f.getlength(" ")
         width = sum(widths) + gap * (len(tokens) - 1)
         room = max(big.getlength(w) - f.getlength(w) for w in tokens)   # the box doesn't jump as words grow
-        appear = back_out((t - cur["start"] + 0.35) / 0.3)
-        box = Image.new("RGBA", (int(f.getlength(text) + room + 80), size + 46), (0, 0, 0, 0))
-        ImageDraw.Draw(box).rounded_rectangle([0, 0, box.width - 1, box.height - 1], radius=30, fill=(255, 255, 255, 215),
-                                              outline=(255, 190, 60, 255), width=5)
-        x0, y0 = int((W - box.width) / 2), int(H - box.height - 30 + (1 - min(1.0, appear)) * 60)
-        img.alpha_composite(box, (x0, y0))
-        d = ImageDraw.Draw(img)
-        x = x0 + (box.width - width) / 2
+        appear = min(1.0, back_out((t - cur["start"] + 0.35) / 0.3))
+        lift_room = 10
+        bw, bh = int(f.getlength(text) + room + 56), size + 26
+        # small and see-through: a faint dark pill, the picture shows through; the words themselves ~85% opaque
+        lay = Image.new("RGBA", (bw, bh + lift_room), (0, 0, 0, 0))
+        dl = ImageDraw.Draw(lay)
+        dl.rounded_rectangle([0, lift_room, bw - 1, lift_room + bh - 1], radius=bh // 2, fill=(20, 20, 40, LYRIC_BOX_ALPHA))
+        x = (bw - width) / 2
         for k, w in enumerate(tokens):
             ws, we = times[k]
             on = t >= ws - 0.05
             now = k == now_k
-            col = WORD_COLOURS[k % len(WORD_COLOURS)] if on else (95, 85, 110)
+            col = WORD_COLOURS[k % len(WORD_COLOURS)] if on else (255, 255, 255)
             if now:
                 ph = min(1.0, (t - ws + 0.05) / 0.25)
-                lift = 14 * math.sin(math.pi * ph)
-                d.text((x, y0 + 14 - lift - (big.size - size) / 2), w, font=big, fill=col,
-                       stroke_width=4, stroke_fill=(255, 255, 255))
+                lift = 7 * math.sin(math.pi * ph)
+                dl.text((x, lift_room + 11 - lift - (big.size - size) / 2), w, font=big, fill=col,
+                        stroke_width=2, stroke_fill=(40, 30, 60))
             else:
-                d.text((x, y0 + 14), w, font=f, fill=col, stroke_width=3 if on else 0, stroke_fill=(255, 255, 255))
+                dl.text((x, lift_room + 11), w, font=f, fill=col if on else (255, 255, 255, 170),
+                        stroke_width=2 if on else 1, stroke_fill=(40, 30, 60))
             x += widths[k] + gap
+        alpha = lay.getchannel("A").point(lambda v: int(v * LYRIC_ALPHA * appear))
+        lay.putalpha(alpha)
+        x0, y0 = int((W - bw) / 2), int(H - bh - lift_room - 22 + (1 - appear) * 30)
+        img.alpha_composite(lay, (x0, y0))
 
     def find_stickers(self):
         """[(time, kind, side)]: a character's name, a love word or a sleep word, sung -> a sticker pops up then."""

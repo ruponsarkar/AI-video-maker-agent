@@ -29,7 +29,7 @@ sys.path.insert(0, ROOT)
 from critters import KINDS  # noqa: E402
 from stage import PLACES  # noqa: E402
 
-VERSION = 2          # bump when the agents' instructions change: every song is explained again once
+VERSION = 5          # bump when the agents' instructions change: every song is explained again once
 MAX_WHO = 3
 PEOPLE_WORDS = r"\b(children|child|kids?|boys?|girls?|people|persons?|friends|everyone|everybody|crowd|baby|babies|" \
                r"golu|chinki|mother|father|mummy|papa|others|another (?:child|kid|boy|girl))\b"
@@ -46,7 +46,7 @@ def lines_of(song):
 
 def key_of(song):
     text = song["title"] + "|" + song.get("about", "") + "|" + "\n".join(x["hi"] for x in lines_of(song))
-    return hashlib.md5(f"{VERSION}|{text}".encode()).hexdigest()
+    return hashlib.md5(text.encode()).hexdigest()
 
 
 def path_of(folder):
@@ -59,7 +59,14 @@ def load(folder, song):
     if not os.path.exists(p):
         return None
     data = json.load(open(p, encoding="utf-8"))
-    return data if data.get("lyrics_key") == key_of(song) else None
+    if data.get("lyrics_key") == key_of(song):
+        return data
+    text = song["title"] + "|" + song.get("about", "") + "|" + "\n".join(x["hi"] for x in lines_of(song))
+    for v in (1, 2):   # stories saved before the key left out the version (18 Nov)
+        if data.get("lyrics_key") == hashlib.md5(f"{v}|{text}".encode()).hexdigest():
+            data.setdefault("version", v)
+            return data
+    return None
 
 
 def cast_list():
@@ -84,7 +91,11 @@ Read the title, the idea and every line. Then answer JSON:
 Rules:
 - kinds: ONLY these: {kinds}. A character the song calls by a name (Leo, Sheru, Raja...) is mapped to its kind:
   the title and the idea tell you what it is (Lion Ki Ladoo -> the lion). The title's animal is the main character.
-- who: the characters this line is about. If the line names a character or speaks about it (he, she, his...), it
+- Golu (kind "boy") is the channel's hero: unless the song is about other children only, he is in EVERY line's
+  "who" TOGETHER with the song's characters, and "doing" shows them acting out the words together, like a scene
+  from a cartoon: Golu feeds the lion a ladoo, Golu and the frog jump from leaf to leaf, Golu waves at the moon from
+  his window. The song's own main character still leads; Golu plays with it, helps it, reacts to it.
+- who: the characters this line is about (and Golu). If the line names a character or speaks about it (he, she, his...), it
   is in who. If the line names nobody, use the main character. Add children (boy = Golu, girl = Chinki) only when
   the line is really about children. Never more than 3.
 - where: ONLY one of: {places}. Keep the same place for lines that continue the same moment.
@@ -142,6 +153,71 @@ def hindi_check(song):
     return bad
 
 
+DIRECT = """You are the director of a 3D cartoon music video for small children. For every line of the song you get its
+meaning and the characters in the picture. Write "doing": ONE short visual sentence (12-25 words) of what we SEE in
+that shot, acted out like a real cartoon: {mate_name} the boy and the song's characters together, playing, helping,
+copying each other, reacting with big happy expressions, acting out the words of the line.
+Rules: only the characters listed for that line, nobody else (no other children, no crowd, no "others");
+{mate_name} stands on the ground (he never flies: a flying character flies around him or lands on his hand);
+concrete actions a camera can see (holding, dancing, jumping, pointing, clapping, splashing, feeding...);
+every line a DIFFERENT action, following the story of the song from line to line; happy and safe.
+Answer JSON {"lines": [{"n": 1, "doing": "..."}]} with every numbered line."""
+
+
+def direct(story, song):
+    """Agent 4, the director: turns each line into a lyrical cartoon moment with Golu and the song's characters
+    acting it out together (qwen). Only when Golu is in the scenes."""
+    from auto_video import MODEL, llm
+    import pictures
+    chars = pictures.load_cast()["characters"]
+    mate = companion()
+    mate_name = chars.get(mate, {}).get("name", "Golu")
+    rows = []
+    for x in story["lines"]:
+        who = ", ".join(f"{chars.get(k, {}).get('name', k)} the {k}" for k in x["who"])
+        rows.append(f"{x['n']}. {x['hi']} | means: {x['meaning']} | characters: {who} | place: {x['where']}")
+    try:
+        d = llm(DIRECT.replace("{mate_name}", mate_name), f"Song: {song['title']}\nStory: {story['summary']}\n\n"
+                + "\n".join(rows), model=MODEL, max_tokens=3000, ctx=8192, temperature=0.5,
+                check=lambda d: isinstance(d, dict) and isinstance(d.get("lines"), list) and len(d["lines"]) >= len(rows) // 2)
+    except Exception as e:  # noqa: BLE001
+        print(f"  (director failed: {e}; the plain actions are used)")
+        return 0
+    got = {int(y["n"]): str(y.get("doing") or "").strip().rstrip(".") for y in d["lines"]
+           if isinstance(y, dict) and str(y.get("n", "")).isdigit()}
+    changed = 0
+    for x in story["lines"]:
+        doing = re.sub(r"\b(others|everyone|everybody|other (?:children|kids|animals)|a crowd|the crowd|friends)\b",
+                       "", got.get(x["n"], ""), flags=re.I)
+        doing = re.sub(r"\s+", " ", doing).strip(" ,")
+        if len(doing) > 15:
+            x["doing"] = doing
+            changed += 1
+    return changed
+
+
+def ground_place(x, story_lines=None):
+    """A shot with someone who stands on the ground (Golu, the lion...) can't be "in the sky": it moves to that
+    character's home (parrot -> jungle) or the place before it, or a garden."""
+    import lyrics
+    ground = [k for k in x["who"] if not (k in KINDS and KINDS[k][4])]
+    if x["where"] != "sky" or not ground:
+        return x["where"]
+    for k in x["who"]:
+        home = lyrics.HOME.get(k)
+        if home and home != "sky":
+            return home
+    return "garden"
+
+
+def companion():
+    """The channel's hero who joins every scene: rhymes/settings.json "companion" ("boy" = Golu; "" = nobody)."""
+    path = os.path.join(ROOT, "rhymes", "settings.json")
+    cfg = json.load(open(path, encoding="utf-8")) if os.path.exists(path) else {}
+    kind = cfg.get("companion", "boy")
+    return kind if kind in KINDS else ""
+
+
 def tidy(data, song, title_kinds):
     """Code rules on top of the agents: only drawable kinds, named characters always in their line, main first."""
     lines = lines_of(song)
@@ -164,6 +240,11 @@ def tidy(data, song, title_kinds):
                 names[w] = c["kind"]
     got = {int(x.get("n", 0)): x for x in data["lines"] if isinstance(x, dict) and str(x.get("n", "")).isdigit()}
     out, prev_where = [], None
+    mate = companion()
+    mate_name = ""
+    if mate:
+        import pictures
+        mate_name = pictures.load_cast()["characters"].get(mate, {}).get("name", mate)
     for ln in lines:
         x = got.get(ln["n"], {})
         who = [k for k in x.get("who", []) if k in KINDS] if isinstance(x.get("who"), list) else []
@@ -172,11 +253,14 @@ def tidy(data, song, title_kinds):
             if re.search(rf"(?<![\wऀ-ॿ]){re.escape(w)}(?![\wऀ-ॿ])", text) and k not in who:
                 who.append(k)
         who = who or list(main) or ["boy", "girl"]
+        if mate and mate not in who and len(who) < MAX_WHO:   # Golu is with them in every scene
+            who.append(mate)
         who = sorted(dict.fromkeys(who), key=lambda k: (k not in main, who.index(k)))[:MAX_WHO]
         where = x.get("where") if x.get("where") in PLACES else (prev_where or lyrics.HOME.get(who[0]) or "garden")
         doing = re.sub(r"\s+", " ", str(x.get("doing") or "")).strip().rstrip(".")
         if not any(k in ("boy", "girl") for k in who):    # nobody else may walk into the clip
             doing = re.sub(PEOPLE_WORDS, "", doing, flags=re.I).replace("  ", " ").strip(" ,")
+        where = ground_place({"who": who, "where": where})
         out.append({"n": ln["n"], "section": ln["section"], "line": ln["line"], "kind": ln["kind"], "hi": ln["hi"],
                     "meaning": str(x.get("meaning") or "").strip(), "who": who, "where": where, "doing": doing,
                     "clear": x.get("clear", True) is not False, "problem": str(x.get("problem") or "").strip()})
@@ -188,7 +272,10 @@ def tidy(data, song, title_kinds):
 def understand(folder, song, quiet=False):
     """The two agents, then the code rules. Saves story.json + story.md. Keeps an existing story for these lyrics."""
     have = load(folder, song)
-    if have:
+    finished = os.path.exists(os.path.join(folder, "output", "rhyme.mp4"))
+    # newer agent rules (VERSION) re-ask only songs whose video isn't made yet: a finished video isn't silently
+    # redrawn for hours (python rhyme.py story <slug> --redo does that on purpose)
+    if have and (have.get("version", 1) >= VERSION or finished):
         return have
     import lyrics
     lines = lines_of(song)
@@ -212,6 +299,24 @@ def understand(folder, song, quiet=False):
         checked = first
     unload()
     story = tidy(checked, song, title_kinds)
+    if companion():
+        if not quiet:
+            print("  story: the director makes every line a cartoon scene with Golu ...", flush=True)
+        direct(story, song)
+        unload()
+        mate = companion()
+        import pictures
+        name = pictures.load_cast()["characters"].get(mate, {}).get("name", mate)
+        for x in story["lines"]:   # the director left Golu out: he joins in anyway
+            if mate in x["who"] and not re.search(rf"\b({mate}|{name})\b", x["doing"], re.I):
+                x["doing"] += f", and {name} joins in, copying and laughing"
+    if not quiet:
+        print("  story: the scene reviewer checks every shot (understandable, faithful, possible, continuity) ...",
+              flush=True)
+    import scene_check
+    story["title"] = song["title"]
+    scene_check.review(story, log=(lambda *a: None) if quiet else print)
+    unload()
     if not quiet:
         print("  story: the Hindi checker reads every line ...", flush=True)
     import lyrics
@@ -225,7 +330,7 @@ def understand(folder, song, quiet=False):
             if x["hi"] == hi:
                 x["clear"] = False
                 x["problem"] = "; ".join(p for p in (x["problem"], why) if p)
-    story["lyrics_key"], story["title"] = key_of(song), song["title"]
+    story["lyrics_key"], story["title"], story["version"] = key_of(song), song["title"], VERSION
     json.dump(story, open(path_of(folder), "w", encoding="utf-8"), ensure_ascii=False, indent=1)
     write_md(folder, story)
     return story
@@ -253,6 +358,8 @@ def write_md(folder, story):
             "## In plain words", "", story["summary"] or "(no summary)", ""]
     if story["lesson"]:
         rows += [f"**Lesson:** {story['lesson']}", ""]
+    if story.get("video_story"):
+        rows += ["## The video's story (what we see, start to end)", "", story["video_story"], ""]
     rows += ["## Characters", ""]
     for c in story["characters"]:
         name = chars.get(c["kind"], {}).get("name", c["kind"])
@@ -263,6 +370,14 @@ def write_md(folder, story):
     if bad:
         rows += ["", "## Lines that don't make sense (rewrite them in lyrics.txt)", ""]
         rows += [f"- [ ] {x['n']}. {x['hi']}: {x['problem'] or 'unclear'}" for x in bad]
+    fixes = story.get("scene_review") or []
+    if fixes:
+        rows += ["", "## What the scene reviewer changed", ""]
+        for c in fixes:
+            rows.append(f"- shot {c['n']}" + (" (second check)" if c.get("round") == 2 else "")
+                        + f": {c['problem'] or 'unclear'}" + (f" (place {c['where']})" if c.get("where") else ""))
+            rows.append(f"  - was: {c['before']}")
+            rows.append(f"  - now: {c['after']}")
     rows += ["", "## Line by line", ""]
     section = None
     for x in story["lines"]:

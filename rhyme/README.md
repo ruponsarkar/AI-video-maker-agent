@@ -13,6 +13,8 @@ python rhyme.py ideas                       # ideas for new rhymes -> rhyme/idea
 python rhyme.py ideas "good habits"         # more ideas around a theme
 
 python rhyme.py new --pick 1                # a draft of idea 1: rhymes/songs/<slug>/lyrics.txt + review.md
+python rhyme.py new --pick 2,3,5            # several drafts at once (also --pick 2-5)
+python rhyme.py new --pick 2,3,5 --make     # drafts AND the whole videos, one after the other (overnight)
 python rhyme.py new "Titli Ke Rang" --about "a butterfly visits flowers of every colour" --tempo 96
 python rhyme.py new "My Rhyme" --lyrics my_words.txt      # your own words (stanzas split by blank lines)
 
@@ -20,6 +22,8 @@ python rhyme.py story <slug>                # what the rhyme means, line by line
 
 # read story.md (what it means), fix lyrics.txt (see review.md), then:
 python rhyme.py make <slug>                 # pictures + voice + video + YouTube kit
+python rhyme.py make a-slug b-slug c-slug   # several, one after the other: a failed song is skipped, the next
+                                            # starts; summary at the end and in rhymes/batch.log
 python rhyme.py make <slug> --preview       # voice + only the first 30 s of video
 
 python rhyme.py upload <slug> --channel @YourKidsChannel                      # private
@@ -35,13 +39,22 @@ python rhyme.py clips <slug>                # real 3D cartoon motion: every pict
 
 ## First: what the rhyme means (story.md, automatic)
 
-Before any picture is planned, three local agents read the song (`rhyme/story.py`):
+Before any picture is planned, five local agents read the song (`rhyme/story.py`):
 
 1. **Explainer** (qwen3:8b): the rhyme in plain English (what happens, the lesson), who is who (a name the song
    uses, like "लियो/Leo", is mapped to the animal: the title's animal is the main character), and for every line:
    what it means, who is in it, where it happens, and what we SEE happen.
 2. **Checker** (qwen3:8b): reads the Hindi again next to the explanation and corrects it.
-3. **Hindi checker** (gemma3:4b, better Hindi): marks lines that make no sense; words not for small children too.
+3. **Director** (qwen3:8b): turns every line into a small cartoon scene where **Golu acts it out together with the
+   song's characters** (Golu feeds the lion a ladoo, claps while the parrot shows its colours). Golu is in every
+   picture; turn that off with `"companion": ""` in rhymes/settings.json (or `"girl"` for Chinki).
+4. **Scene reviewer** (qwen3:8b, `rhyme/scene_check.py`): reads every line's lyrics, meaning and planned shot again
+   as the one who must SEE it: understandable for a small child hearing the line, faithful to the words, possible
+   (only the listed characters, Golu stays on the ground, no crowd), continuity from shot to shot, one clear visible
+   action, a story from start to end. Bad shots are rewritten and the rewritten ones checked again. story.md gets
+   "The video's story" and "What the scene reviewer changed". Code rule too: a shot with Golu (or anyone who stands)
+   is never "in the sky". Alone: `python rhyme/scene_check.py rhymes/songs/<slug>` (copy in story_before.json).
+5. **Hindi checker** (gemma3:4b, better Hindi): marks lines that make no sense; words not for small children too.
 
 Then code rules: a character named in a line is always in its picture, only characters we can draw, max 3.
 `story.md` is for you (read it first: if the meaning is wrong, the video will be too); `story.json` is what the
@@ -75,6 +88,11 @@ matching only knew शेर. Titles in English ("Lion", "Cat", "Train") are now
   love word (प्यार -> heart) or a sleep word (सो, नींद, लोरी -> Z z z), a sticker pops in at the side, wiggles and
   shrinks away, with a pop sound (`STICKER_WORDS` in video.py). One a line at most.
 - **The picture bounces to the music:** on every beat in the chorus, every bar in the verses.
+- **Edited like a cartoon:** an AI clip on screen 3.5 s or longer cuts halfway to a closer shot (wide -> medium,
+  `CUT_MIN` / `CUT_ZOOM` in motion.py; not when a flier like the butterfly or the moon is in it: it sits high and
+  would be cut off). The clips ask for lively, bouncy squash-and-stretch acting.
+- **Small, see-through karaoke:** 38 px words (were 54) on a faint dark pill, 85% solid, so the cartoon shows
+  through (`LYRIC_SIZE`, `LYRIC_ALPHA`, `LYRIC_BOX_ALPHA` in video.py).
 - **Like a real cartoon, no repeats:** every clip plays once, forwards. A line longer than ~6 s gets a SECOND clip
   that carries on from the last frame of the first (so the dance goes on, never backwards); a little shorter -> up
   to 1.35x slower. Every chorus repeat gets its OWN clip (same picture, new seed, new camera), and every shot has a

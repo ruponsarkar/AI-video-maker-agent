@@ -75,8 +75,9 @@ MOVES = {
     "laugh": "the characters laugh and bounce with joy",
 }
 DEFAULT_MOVE = "the characters smile, look around, wave and sway gently, hair and clothes moving in a soft breeze"
-STYLE = ("3D animated cartoon for small children, high quality CGI animation, cute characters with big expressive "
-         "eyes, smooth natural movement, soft cinematic lighting, vibrant colours")
+STYLE = ("3D animated cartoon for small children like a modern 3D kids' TV show, high quality CGI animation, cute "
+         "characters with big expressive eyes and faces, lively bouncy cartoon acting with squash and stretch, "
+         "characters move their whole bodies, arms and heads, smooth motion, soft cinematic lighting, vibrant colours")
 
 
 def clip_dir(folder):
