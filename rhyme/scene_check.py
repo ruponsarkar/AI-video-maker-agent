@@ -85,7 +85,7 @@ def apply(story, answer, round_no):
                        "", doing, flags=re.I)
         if not any(k in ("boy", "girl") for k in x["who"]):
             doing = re.sub(storymod.PEOPLE_WORDS, "", doing, flags=re.I)
-        doing = re.sub(r"\s+", " ", doing).strip(" ,")
+        doing = storymod.only_cast(re.sub(r"\s+", " ", doing).strip(" ,"), x["who"])
         where = s.get("where") if s.get("where") in PLACES else x["where"]
         new_doing = doing if len(doing) >= 15 else x["where"] and x["doing"]
         new_where = storymod.ground_place({"who": x["who"], "where": where})

@@ -33,6 +33,8 @@ MIN_FRAMES = 49
 SIZE = (1280, 704)             # the model's own size (16:9); --fast: 832x480
 FAST = (832, 480)
 NEGATIVE = ("extra person, new character appearing, other children, another child, crowd, group of kids, twins, "
+            "clones, second boy, duplicate boy, two faces, overlapping faces, face inside another face, "
+            "second train, extra train, extra animal, character splitting in two, "
             "ghost, transparent person, duplicate character, two heads, giant face close-up, "
             "blurry, distorted face, deformed hands, extra limbs, extra fingers, melting, morphing, flicker, text, "
             "letters, watermark, logo, frozen, still image, scary, dark, ugly, realistic photo")
@@ -122,7 +124,8 @@ def story_move(slot, cast, ground):
         doing = re.sub(rf"\b{re.escape(c.get('name', k))}\b( the {k})?", what, doing)
     if not any(k in ("boy", "girl") for k in ground):    # nobody may walk in
         doing = re.sub(r"\b(children|kids?|people|friends|everyone|others|another \w+|crowd)\b", "", doing, flags=re.I)
-    return re.sub(r"\s+", " ", doing).strip(" ,")
+    import story as storymod
+    return storymod.only_cast(re.sub(r"\s+", " ", doing).strip(" ,"), ground)
 
 
 NUMBER = {1: "one", 2: "two", 3: "three", 4: "four"}
@@ -133,10 +136,48 @@ VERB_ONE = {w: w + ("es" if w.endswith(("sh", "ch")) else "s") for w in (
 VERB_ONE["mouths"] = "mouth"
 
 
+ART = os.path.join(ROOT, "rhymes", "cast_art")
+
+
+def seen_look(kind):
+    """What the character's drawn art REALLY looks like (gemma vision, asked once, kept in cast_art/index.json).
+    The text in cast.json can differ from the art (the train: 'red steam engine with a chimney' vs a pink-and-yellow
+    engine with big eyes) and the video model then morphs the art into the text: a second train appeared."""
+    index_path = os.path.join(ART, "index.json")
+    index = json.load(open(index_path, encoding="utf-8")) if os.path.exists(index_path) else {}
+    art = os.path.join(ART, f"{kind}.png")
+    if not os.path.exists(art):
+        return ""
+    entry = index.setdefault(kind, {})
+    if entry.get("seen") and entry.get("seen_md5") == md5(art):
+        return entry["seen"]
+    try:
+        import base64
+        import requests
+        img = base64.b64encode(open(art, "rb").read()).decode()
+        r = requests.post("http://localhost:11434/api/chat", timeout=180, json={
+            "model": "gemma3:4b", "stream": False, "options": {"temperature": 0},
+            "messages": [{"role": "user", "images": [img], "content":
+                          f"This is a cartoon {kind} character. Describe exactly how it looks in 12-20 English words: "
+                          "body shape, main colours, face. Start with 'a cute cartoon'. One line, no other text."}]})
+        text = r.json()["message"]["content"].strip().splitlines()[0].strip(" .\"'*")
+    except Exception:  # noqa: BLE001
+        return ""
+    if not text.lower().startswith("a ") or len(text) < 20:
+        return ""
+    text = text[:1].lower() + text[1:]
+    entry.update(seen=text, seen_md5=md5(art))
+    json.dump(index, open(index_path, "w", encoding="utf-8"), ensure_ascii=False, indent=1)
+    return text
+
+
 def describe(kind, cast):
     import pictures
     if kind in pictures.KID:
         return pictures.KID[kind]
+    seen = seen_look(kind)
+    if seen:
+        return seen
     look = cast.get("characters", {}).get(kind, {}).get("look", kind)
     return ", ".join(look.split(", ")[:2])
 
@@ -289,8 +330,20 @@ def review(folder):
     from PIL import Image, ImageDraw
     out = clip_dir(folder)
     rows = []
-    for name in sorted(f for f in os.listdir(out) if f.endswith(".mp4")):
+    for name in sorted(f for f in os.listdir(out) if f.endswith(".mp4") and "_" not in f):
         path = os.path.join(out, name)
+        def humans(frame):
+            seen = look(frame)
+            hs = seen.get("humans") if isinstance(seen.get("humans"), list) else []
+            hs = [h for h in hs if not re.search(r"\b(train|engine|animal|toy|lion|parrot|elephant|duck|frog|cow|"
+                                                r"cat|dog|monkey|peacock|rabbit|bird|sun|moon|star|fish)\b", str(h), re.I)]
+            return len(hs), seen.get("same_human_twice") is True
+        try:   # the start frame is exactly what the picture holds: the clip is compared with IT (gemma's counting
+            base = humans(job["start"])[0] if os.path.exists(job["start"]) else want   # bias cancels out)
+        except Exception as e:  # noqa: BLE001
+            report.append(f"{job['id']}: not checked ({e})")
+            continue
+        want = max(want, base)
         n = int(subprocess.run(["ffprobe", "-v", "error", "-count_packets", "-select_streams", "v", "-show_entries",
                                 "stream=nb_read_packets", "-of", "csv=p=0", path], capture_output=True, text=True)
                 .stdout.strip() or 0)

@@ -306,7 +306,7 @@ def clips(folder):
         if isinstance(flag(name), str):
             extra += [to, flag(name)]
     run([sys.executable, os.path.join(CODE, "clips.py"), "prepare", folder, *extra], "Clips: start frames")
-    import song_ai
+    import song_ai   # (prepare asked gemma vision what each character's art looks like: unloaded now)
     song_ai.unload_ollama()               # the video model needs all of the GPU
     cmd = [os.path.join(ROOT, "venv-video", "bin", "python"), os.path.join(CODE, "clips.py"), "make", folder]
     cmd += ["--fast"] if "--fast" in sys.argv else []

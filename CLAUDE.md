@@ -126,6 +126,11 @@ Never run Ollama and the voice model at the same time (VRAM). Disk space is limi
   old keys (version inside the md5) still load. pictures.build never re-plans from a repeat (same_as): a repeat's
   different story_key once deleted titli p06 (restored from p06_start.png). motion: mid-clip cut to 1.3x when
   span >= 3.5 s and no fliers. video.py karaoke: LYRIC_SIZE 38, LYRIC_ALPHA 0.85, faint pill.
+  21 Nov clones fix: pictures.acting() only with ONE ground character (2+ = layered; build() redraws old whole
+  multi-char AI pictures); draw_ai scenery_style() (no 'cute characters' in backgrounds); story.only_cast() strips
+  people not in who (also in director/scene_check/clips); clips.seen_look(): gemma vision describes cast art once
+  (index.json 'seen') so prompt text matches art (train morphed into a red steam engine). A gemma-vision clip
+  checker was tried and dropped: gemma3:4b can't count children reliably (passed 3 boys vs 1, saw 2 in clean clips).
 - align.py also edits the AI song (song_edit.wav): intro 3 s, breaks <= ~2.5 s, short ending, crossfades; Whisper
   words cached in audio/song_words.json, EDIT_VERSION bump re-edits old songs. video.py: stereo, -14 LUFS loudnorm,
   word stickers (lyrics.WHO + STICKER_WORDS), beat bounce in chorus, AI clips play once forwards.

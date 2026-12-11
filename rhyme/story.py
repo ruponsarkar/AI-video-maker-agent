@@ -190,10 +190,30 @@ def direct(story, song):
         doing = re.sub(r"\b(others|everyone|everybody|other (?:children|kids|animals)|a crowd|the crowd|friends)\b",
                        "", got.get(x["n"], ""), flags=re.I)
         doing = re.sub(r"\s+", " ", doing).strip(" ,")
+        doing = only_cast(doing, x["who"])
         if len(doing) > 15:
             x["doing"] = doing
             changed += 1
     return changed
+
+
+EXTRA_PEOPLE = {"boy": r"\b(?:another|a little|other|second) boys?\b|\bboys\b",
+                "girl": r"\b(?:a |the |another |a little |little )?girls?\b|\bchinki\b",
+                "any": r"\b(?:the |other |some |many |a group of |a crowd of )?(?:children|kids|people|friends|others|"
+                       r"everyone|everybody|crowd|villagers|passengers)\b"}
+
+
+def only_cast(doing, who):
+    """Takes out people who aren't in the shot: 'children', 'a little girl' (if Chinki isn't in it)... The video
+    model draws every person it reads about (chhuk-chhuk: a girl and more boys walked in)."""
+    doing = re.sub(EXTRA_PEOPLE["any"], "", doing, flags=re.I)
+    if "girl" not in who:
+        doing = re.sub(EXTRA_PEOPLE["girl"], "", doing, flags=re.I)
+    doing = re.sub(EXTRA_PEOPLE["boy"], "", doing, flags=re.I)
+    doing = re.sub(r"\b(?:with|among|beside|behind|after) them\b", "", doing, flags=re.I)
+    doing = re.sub(r"\b(with|and|helps|to) (?=[,.]|$)", "", doing)
+    doing = re.sub(r"\s+([,.])", r"\1", re.sub(r"\s+", " ", doing))
+    return doing.strip(" ,")
 
 
 def ground_place(x, story_lines=None):
@@ -260,6 +280,7 @@ def tidy(data, song, title_kinds):
         doing = re.sub(r"\s+", " ", str(x.get("doing") or "")).strip().rstrip(".")
         if not any(k in ("boy", "girl") for k in who):    # nobody else may walk into the clip
             doing = re.sub(PEOPLE_WORDS, "", doing, flags=re.I).replace("  ", " ").strip(" ,")
+        doing = only_cast(doing, who)
         where = ground_place({"who": who, "where": where})
         out.append({"n": ln["n"], "section": ln["section"], "line": ln["line"], "kind": ln["kind"], "hi": ln["hi"],
                     "meaning": str(x.get("meaning") or "").strip(), "who": who, "where": where, "doing": doing,

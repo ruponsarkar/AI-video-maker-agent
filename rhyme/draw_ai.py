@@ -103,6 +103,13 @@ def character_prompts(kind, cast):
 OBJECT_NEGATIVE = ", person, human, child, baby, boy, girl, body, arms, legs, hair, clothes"
 
 
+def scenery_style():
+    """STYLE without its 'cute characters' words: in a background prompt they asked for people (an empty station
+    platform kept getting a person, chhuk-chhuk p08)."""
+    import re
+    return re.sub(r",?\s*cute characters with big expressive eyes", "", STYLE)
+
+
 def background_prompts(slot, cast):
     place = cast["places"].get(slot["place"], slot["place"])
     title = ", bright open sky in the top half" if slot["role"] == "title" else ""
@@ -112,9 +119,9 @@ def background_prompts(slot, cast):
     if setting and slot["role"] not in ("title", "end"):
         # what this line is about (pictures.py asks qwen): a different background for every line
         return (f"empty {setting}, nobody there, open floor in the middle",
-                f"{setting}, background art for an animated film, no characters, {STYLE}")
+                f"{setting}, background art for an animated film, no characters, {scenery_style()}")
     return (f"empty {place}, wide view, nobody there, open ground in the middle{title}",
-            f"{place.split(',')[0]}, background art for a cartoon, no characters, {STYLE}")
+            f"{place.split(',')[0]}, background art for a cartoon, no characters, {scenery_style()}")
 
 
 def sd_prompts(slot, script, cast):

@@ -26,7 +26,7 @@ python rhyme.py make a-slug b-slug c-slug   # several, one after the other: a fa
                                             # starts; summary at the end and in rhymes/batch.log
 python rhyme.py make <slug> --preview       # voice + only the first 30 s of video
 
-python rhyme.py upload <slug> --channel @YourKidsChannel                      # private
+python rhyme.py upload <slug> --channel @GoluCartoon14                      # private
 python rhyme.py upload a-slug b-slug --start "2026-11-20 17:00" --every 2     # scheduled, one every 2 days
 
 python rhyme.py list                        # every rhyme and how far it has got
@@ -93,6 +93,14 @@ matching only knew शेर. Titles in English ("Lion", "Cat", "Train") are now
   would be cut off). The clips ask for lively, bouncy squash-and-stretch acting.
 - **Small, see-through karaoke:** 38 px words (were 54) on a faint dark pill, 85% solid, so the cartoon shows
   through (`LYRIC_SIZE`, `LYRIC_ALPHA`, `LYRIC_BOX_ALPHA` in video.py).
+- **One Golu, never clones (21 Nov):** a picture with two or more characters is always LAYERED (background + each
+  character's own art), never drawn whole: the image model drew Golu two or three times with merged bodies and lost
+  the train (chhuk-chhuk p02/p03/p08/p18), and the clips then showed two faces and see-through copies. Old songs:
+  the next `make` redraws such pictures in layers and remakes their clips. Background prompts no longer contain
+  "cute characters" (it put a person on an empty platform). Clip prompts describe each animal/thing as its drawn art
+  REALLY looks (gemma vision looks at cast_art/<kind>.png once, saved in index.json "seen"): the text said "red steam
+  engine", the art is a pink-and-yellow engine, and the video model morphed one into the other (a second train).
+  "children", "a little girl", "others" are taken out of every scene unless that character is in the shot.
 - **Like a real cartoon, no repeats:** every clip plays once, forwards. A line longer than ~6 s gets a SECOND clip
   that carries on from the last frame of the first (so the dance goes on, never backwards); a little shorter -> up
   to 1.35x slower. Every chorus repeat gets its OWN clip (same picture, new seed, new camera), and every shot has a

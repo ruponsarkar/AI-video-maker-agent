@@ -263,7 +263,9 @@ def acting(slot):
     from critters import KINDS
     act = ((slot.get("action") or "") + " " + (slot.get("show") or "")).lower()
     ground = [k for k in slot.get("cast", []) if k in KINDS and not KINDS[k][4]]
-    return bool(ground) and slot["role"] not in ("title", "end") and any(a in act for a in ACTIONS)
+    # only ONE character: the image model draws two characters doing something as clones and merged bodies
+    # (chhuk-chhuk p02: three Golus, no train). Two or more are layered: background + each one's own art.
+    return len(ground) == 1 and slot["role"] not in ("title", "end") and any(a in act for a in ACTIONS)
 
 
 def action_phrase(slot):
@@ -290,6 +292,17 @@ def build(folder, ask_model=True):
     if os.path.exists(path):   # keep your own edits for pictures whose lines didn't change
         for s in json.load(open(path, encoding="utf-8"))["pictures"]:
             old.setdefault((s["role"], s["text"]), s)
+    for s in plan:   # an AI picture drawn WHOLE with several characters (before 21 Nov): clones -> draw it layered
+        before = old.get((s["role"], s["text"]))
+        if not before or "same_as" in s or before.get("id") != s["id"] or before.get("ai_layers") is not False:
+            continue
+        ground = [k for k in s["cast"] if k in KINDS and not KINDS[k][4]]
+        ai = find_file(folder, before["id"])
+        if len(ground) > 1 and s["role"] not in ("title", "end") and ai and os.path.basename(ai) == before.get("ai_file"):
+            os.remove(ai)
+            print(f"  {s['id']}: drawn as one picture with {len(ground)} characters (clones): drawn again in layers")
+            for key in ("ai", "ai_file", "ai_layers", "sd_prompt", "seed"):
+                before.pop(key, None)
     for s in plan:   # the line's meaning or cast changed (story.json): plan it again and draw its AI picture again
         before = old.get((s["role"], s["text"]))
         if "same_as" in s or (before and before.get("id") != s["id"]):

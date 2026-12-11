@@ -1,11 +1,15 @@
 {
  "elephant": {
   "seed": 195503289,
-  "look": "a friendly baby elephant, soft grey, big flappy ears with pink inside, short trunk, small round eyes"
+  "look": "a friendly baby elephant, soft grey, big flappy ears with pink inside, short trunk, small round eyes",
+  "seen": "a cute cartoon elephant with a rounded grey body, large floppy ears, and a gentle, expressive face with a small, pink trunk",
+  "seen_md5": "2b04862cd951ea033dff9ed11a00970c"
  },
  "train": {
   "seed": 137102916,
-  "look": "a cute toy steam engine, red engine with a chimney and big round wheels, a smiling face on the front, one yellow coach behind it"
+  "look": "a cute toy steam engine, red engine with a chimney and big round wheels, a smiling face on the front, one yellow coach behind it",
+  "seen": "a cute cartoon train with a rounded body, primarily yellow and pink, featuring large, expressive black eyes and a happy smile",
+  "seen_md5": "2497dd056fc35bd446706ad311ba8595"
  },
  "boy": {
   "seed": 299307247,
@@ -13,7 +17,9 @@
  },
  "cat": {
   "seed": 295726152,
-  "look": "a small fluffy white kitten with orange patches, big green eyes, pink nose, a red collar with a little gold bell"
+  "look": "a small fluffy white kitten with orange patches, big green eyes, pink nose, a red collar with a little gold bell",
+  "seen": "a cute cartoon white kitten with bright green eyes, a pink nose, and fluffy fur, sitting upright and alert",
+  "seen_md5": "61438b7f089e3bc21cbb8f7b9474d5e5"
  },
  "moon": {
   "seed": 201787495,
@@ -31,7 +37,9 @@
  "peacock": {
   "seed": 322824398,
   "look": "a cute blue peacock with a huge open fan tail of green and gold eye feathers behind it, small crest on its head",
-  "doubt": "more than one character; no peacock"
+  "doubt": "more than one character; no peacock",
+  "seen": "a cute cartoon peacock with a rounded body, vibrant blue feathers, a bright orange beak, and large, expressive green eyes",
+  "seen_md5": "cfc6f9eb4c91d31c6d15d3cada1fc5e9"
  },
  "girl": {
   "seed": 990560074,
@@ -49,7 +57,9 @@
  },
  "lion": {
   "seed": 441,
-  "look": "a cute lion cub with a fluffy golden mane, big amber eyes, a big smile"
+  "look": "a cute lion cub with a fluffy golden mane, big amber eyes, a big smile",
+  "seen": "a cute cartoon lion with a rounded body, golden fur, and a sweet, expressive face featuring large, bright eyes and a small nose",
+  "seen_md5": "359dd4ff8528027d2d35880ffd18207a"
  },
  "butterfly": {
   "seed": 1000,
@@ -57,10 +67,26 @@
  },
  "parrot": {
   "seed": 371717297,
-  "look": "a bright green parrot with a red curved beak and a touch of blue on its wings"
+  "look": "a bright green parrot with a red curved beak and a touch of blue on its wings",
+  "seen": "a cute cartoon parrot with a rounded body, vibrant green and blue plumage, a red face, and an orange beak",
+  "seen_md5": "f93609ed9be8eb14d2c5abaf9daf7c7b"
  },
  "duck": {
   "seed": 731458562,
-  "look": "a fluffy yellow duckling with an orange beak and orange feet"
+  "look": "a fluffy yellow duckling with an orange beak and orange feet",
+  "seen": "a cute cartoon duck with a round, white body, brown markings, a yellow beak, and a black-tipped head",
+  "seen_md5": "0e68e7146493f502f8b16609e6d5edae"
+ },
+ "monkey": {
+  "seed": 666,
+  "look": "a playful little brown monkey with a beige face, big ears and a curly tail",
+  "seen": "a cute cartoon monkey with a rounded body, light brown fur, and a smiling face featuring large, bright green eyes",
+  "seen_md5": "1328924dd007f04a15636b60c12b53d5"
+ },
+ "rabbit": {
+  "seed": 635,
+  "look": "a soft white rabbit with long pink-lined ears, big black eyes, a tiny pink nose",
+  "seen": "a cute cartoon rabbit with a round body, primarily white, featuring large pink ears, a pink nose, and expressive black eyes",
+  "seen_md5": "0db86ca2ec1da281d67c01cc3a5db5aa"
  }
 }
