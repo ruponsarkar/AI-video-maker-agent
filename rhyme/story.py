@@ -159,7 +159,9 @@ that shot, acted out like a real cartoon: {mate_name} the boy and the song's cha
 copying each other, reacting with big happy expressions, acting out the words of the line.
 Rules: only the characters listed for that line, nobody else (no other children, no crowd, no "others");
 {mate_name} stands on the ground (he never flies: a flying character flies around him or lands on his hand);
-concrete actions a camera can see (holding, dancing, jumping, pointing, clapping, splashing, feeding...);
+simple actions each one does on their own spot (dancing, jumping, pointing, clapping, waving, laughing, splashing...);
+they stand SIDE BY SIDE and never touch: no hugging, holding, carrying, riding, boats, climbing, chasing, hiding or
+walking away (the animation melts two characters that touch into one);
 every line a DIFFERENT action, following the story of the song from line to line; happy and safe.
 Answer JSON {"lines": [{"n": 1, "doing": "..."}]} with every numbered line."""
 

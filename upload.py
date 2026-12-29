@@ -92,6 +92,27 @@ def configure(args):
     CHANNEL_HANDLE, VIDEO, SUBTITLES = handle, args.video, args.subtitles
 
 
+TAG_LIMIT = 480   # YouTube's is 500; a little spare
+
+
+def tag_cost(tag):
+    """What YouTube counts for a tag: a tag with a space gets quotes round it, and there's a comma after it."""
+    return len(tag) + (2 if " " in tag else 0) + 1
+
+
+def clean_tags(tags, limit=TAG_LIMIT):
+    """Tags YouTube accepts: no < > " or commas, no repeats, and only as many as fit (the longest go first).
+    Too many characters, or a bad one, makes YouTube refuse the whole video with invalidTags."""
+    good = []
+    for tag in tags:
+        tag = re.sub(r"\s+", " ", re.sub(r'[<>",?:!]', " ", str(tag))).strip(" .-")
+        if 0 < len(tag) <= 100 and tag.lower() not in [g.lower() for g in good]:
+            good.append(tag)
+    while sum(map(tag_cost, good)) > limit:
+        good.remove(max(good, key=len))   # the long sentence-like ones help search least
+    return good
+
+
 def load_package(args, record):
     """Check that everything exists and is current BEFORE logging in or sending anything."""
     if not os.path.exists("scripts/script.json") and VIDEO == "output/animated.mp4":
@@ -109,15 +130,17 @@ def load_package(args, record):
         raise SystemExit('details.json has only one title. Add a second one to "titles".')
     info["title"] = titles[pick]
     description = open(DESCRIPTION, encoding="utf-8").read().strip()
-    tags = info.get("tags", [])
+    tags = clean_tags(info.get("tags", []))
+    if len(tags) < len(info.get("tags", [])):
+        print(f"Tags: {len(info['tags']) - len(tags)} left out (YouTube's limit is 500 characters).")
     thumbnail = record["thumbnail"] if record else f"youtube/thumbnail_{args.thumbnail or 'a'}.jpg"
     problems = []
     if not 0 < len(info.get("title", "")) <= 100:
         problems.append("The title must be 1 to 100 characters.")
+    if re.search(r"title options|characters se kam|searchable hinglish", info.get("title", ""), re.I):
+        problems.append(f"This isn't a real title, change it in {DETAILS}: {info['title']}")
     if len(description) > 5000:
         problems.append("The description is over 5000 characters.")
-    if len(", ".join(tags)) > 500:
-        problems.append("The tags are over 500 characters.")
     if not os.path.exists(thumbnail):
         problems.append(f"{thumbnail} is missing.")
     script = json.load(open("scripts/script.json", encoding="utf-8")) if os.path.exists("scripts/script.json") else {}
@@ -330,7 +353,14 @@ def main():
     if not record:
         print("Uploading the video ...")
         try:
-            video_id = upload_video(youtube, body)
+            try:
+                video_id = upload_video(youtube, body)
+            except HttpError as e:
+                if explain(e) != "invalidTags":
+                    raise
+                print("YouTube didn't accept the tags, so the video goes up without them (add some in Studio).")
+                body["snippet"].pop("tags", None)
+                video_id = upload_video(youtube, body)
         except HttpError as e:
             raise SystemExit(f"Upload failed: {explain(e)}. Nothing was published. Run this command again to retry.")
         except OSError as e:

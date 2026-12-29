@@ -88,5 +88,11 @@
   "look": "a soft white rabbit with long pink-lined ears, big black eyes, a tiny pink nose",
   "seen": "a cute cartoon rabbit with a round body, primarily white, featuring large pink ears, a pink nose, and expressive black eyes",
   "seen_md5": "0db86ca2ec1da281d67c01cc3a5db5aa"
+ },
+ "cow": {
+  "seed": 336,
+  "look": "a gentle white cow with brown patches, short curved horns, a small brass bell on a red cord",
+  "seen": "a cute cartoon cow with a rounded body, primarily white and pink, featuring large, expressive brown eyes and a rosy muzzle",
+  "seen_md5": "5e2222b06c6e4911bd67592cc2ef4c29"
  }
 }

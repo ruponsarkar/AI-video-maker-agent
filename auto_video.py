@@ -902,20 +902,29 @@ def write_scenes(title, hint, notes, outline, minutes, is_scam, proj, kind="expl
 
 
 # ---------------------------------------------------------------- 4. metadata
+def good_titles(titles):
+    """Real titles only: the model sometimes copies the instructions ("3 title options, har ek 60 characters ...")."""
+    from youtube_kit import PLACEHOLDER
+    return [str(x).strip() for x in titles if 10 <= len(str(x).strip()) <= 100
+            and not PLACEHOLDER.search(str(x))] if isinstance(titles, list) else []
+
+
 def make_metadata(title, hint, scenes, sources, proj, kind="explainer"):
     log("4/5 YouTube metadata")
     summary = " ".join(b["say"] for s in scenes for b in s["beats"])[:5000]
     system = ("Tum YouTube SEO expert ho, Hindi tech aur news explainer channel Snack Code ke liye. Hinglish mein likho. "
               "Title wahi bole jo video mein hai: koi jhootha daava ya kisi ko doshi batana nahi. JSON:\n"
-              '{"titles": ["3 title options, har ek 60 characters se kam, searchable Hinglish"], '
-              '"description": "150-250 words: pehli 2 lines mein main keyword aur hook, phir video mein kya hai, '
-              'phir subscribe line", "tags": ["15 tags, Hinglish + English search phrases"], '
-              '"thumbnail_text": "3-4 bade words"}')
+              '{"titles": ["...", "...", "..."], "description": "...", "tags": ["..."], "thumbnail_text": "..."}\n'
+              "titles: teen alag titles, har ek 60 characters se kam, Hinglish, jaise log YouTube par search karte hain. "
+              "description: 150-250 words, pehli 2 lines mein main keyword aur hook, phir video mein kya hai, phir "
+              "subscribe line. tags: 15 search phrases, Hinglish aur English. thumbnail_text: 3-4 bade words. "
+              "Ye instructions jawab mein mat likho.")
     try:
         m = llm(system, f"Video title: {title}\nDirection: {hint or '-'}\n\nScript:\n{summary}", ctx=8192,
-                check=lambda d: d.get("titles") and d.get("description"), max_tokens=1500)
+                check=lambda d: good_titles(d.get("titles")) and d.get("description"), max_tokens=1500)
     except RuntimeError:
         m = {"titles": [title], "description": "", "tags": [], "thumbnail_text": ""}
+    m["titles"] = good_titles(m.get("titles")) or [title]
     lines = [f"# {title}", "", "## Title options"] + [f"- {t}" for t in m.get("titles", [])]
     lines += ["", "## Thumbnail text", str(m.get("thumbnail_text", "")), "", "## Description", "",
               str(m.get("description", "")).strip(), "", "Sources:"]

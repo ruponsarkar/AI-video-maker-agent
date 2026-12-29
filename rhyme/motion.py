@@ -159,7 +159,13 @@ def compose_still(folder, slot, size):
     if not f or f.lower().endswith((".mp4", ".webm", ".mov")):
         return None
     img = cover(Image.open(f).convert("RGB"), *size).convert("RGBA")
-    if slot.get("ai_layers") and os.path.basename(f) == slot.get("ai_file"):
+    owner = slot
+    if slot.get("same_as"):   # a repeated line uses the first one's picture: THAT one knows if it is in layers
+        path = os.path.join(folder, "pictures.json")   # (without this the start frame had no characters in it, and
+        if os.path.exists(path):                       # the video model invented new ones: a bald Golu, a goose)
+            owner = next((s for s in json.load(open(path, encoding="utf-8"))["pictures"]
+                          if s["id"] == slot["same_as"]), slot)
+    if owner.get("ai_layers") and os.path.basename(f) == owner.get("ai_file"):
         place_cast(img, cast_kinds(slot), 5.0, 0.0, lead_big=slot["role"] == "title", still=True)
     return img
 
@@ -185,7 +191,7 @@ def review_sheet(folder):
     return out
 
 FADE = 0.4      # seconds of crossfade between pictures
-CUT_MIN = 3.5   # an AI clip on screen this long cuts halfway to a closer shot
+CUT_MIN = 99.0  # off (it looked like a jump, and cut heads off); 3.5 = on: an AI clip on screen this long cuts halfway to a closer shot
 CUT_ZOOM = 1.3  # how much closer (1.3 = a medium shot)
 TRANS = 0.5     # seconds of a transition (fade, iris, push, zoom) between pictures
 MARGIN = 1.14   # pictures are made this much bigger than the frame, so the camera has room to move
@@ -424,7 +430,8 @@ class PictureTrack:
             night = "night" in str(s.get("place", "")).lower()
             s["ambient"] = "confetti" if s["role"] == "chorus" else "fireflies" if night else "sparkles"
             first_of_part = k == 0 or self.slots[k - 1].get("scene") != s.get("scene")
-            s["trans"] = "iris" if first_of_part else ("push", "zoom", "fade", "push_up")[k % 4]
+            # never a fade, zoom or push: for half a second both scenes were on screen, so Golu had two faces
+            s["trans"] = "iris" if first_of_part else "cut"
             before = self.slots[k - 1] if k else None   # characters only pop in when the cast changes
             s["pop"] = not (before and before["layers"] and cast_kinds(before) == cast_kinds(s))
         self.line_starts = sorted(x["start"] for x in plan["lines"] if x.get("heard", True) or x["len"] >= 1.2)
@@ -542,7 +549,7 @@ class PictureTrack:
         img = self.compose(s, t)
         prev = self.slots[k - 1] if k > 0 else None
         into = t - s["t0"]
-        if prev and prev["file"] and into < TRANS:
+        if prev and prev["file"] and into < TRANS and s.get("trans") != "cut":
             img = self.transition(self.compose(prev, t), img, smooth(into / TRANS), s.get("trans", "fade"))
         strength = min(1.0, into / FADE) if k else 1.0
         img = self.effects.draw(img, s.get("ambient"), t, 0.7 * strength)

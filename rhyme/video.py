@@ -442,10 +442,8 @@ class Song:
 
     def find_stickers(self):
         """[(time, kind, side)]: a character's name, a love word or a sleep word, sung -> a sticker pops up then."""
-        from lyrics import WHO
-        art = os.path.join(os.path.dirname(HERE), "rhymes", "cast_art")
-        words = {k: v for k, v in WHO.items() if os.path.exists(os.path.join(art, f"{k}_cut.png"))}
-        words.update(STICKER_WORDS)
+        # only hearts and zzz: a character's cut-out popping up covered the character in the scene (11 Dec)
+        words = dict(STICKER_WORDS)
         # who is already in each line's picture: no sticker for them (two moons side by side look wrong)
         shown = {}
         path = os.path.join(self.folder, "pictures.json")
@@ -506,10 +504,10 @@ class Song:
             if grow < 0.03:
                 continue
             im = self.sticker_image(kind)
-            sz = max(4, int(im.width * grow))
+            sz = max(4, int(im.width * grow * 0.6))
             im = im.resize((sz, sz), Image.BILINEAR).rotate(math.sin(age * 9) * 10, expand=True, resample=Image.BILINEAR)
-            cx = W * (0.13 if side == 0 else 0.87)
-            cy = H * 0.40 + math.sin(age * 5) * 18 - (age * 40 if kind == "zzz" else 0)
+            cx = W * (0.08 if side == 0 else 0.92)      # high in the corner: never on a face
+            cy = H * 0.2 + math.sin(age * 5) * 12 - (age * 40 if kind == "zzz" else 0)
             img.alpha_composite(im, (int(cx - im.width / 2), int(cy - im.height / 2)))
 
     def notes(self, img, t):

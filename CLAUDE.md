@@ -134,6 +134,9 @@ Never run Ollama and the voice model at the same time (VRAM). Disk space is limi
 - align.py also edits the AI song (song_edit.wav): intro 3 s, breaks <= ~2.5 s, short ending, crossfades; Whisper
   words cached in audio/song_words.json, EDIT_VERSION bump re-edits old songs. video.py: stereo, -14 LUFS loudnorm,
   word stickers (lyrics.WHO + STICKER_WORDS), beat bounce in chorus, AI clips play once forwards.
+- Thumbnails (rhyme/thumb.py, called by rkit.py): NO words (kids can't read): big laughing busts as white-edged
+  stickers + emoji props from the lyrics. happy.py (venv-voice, SSD-1B img2img from cast_art) -> <kind>_happy.png;
+  elephant_happy.png was hand-picked txt2img (its img2img stays realistic, higher strength loses the trunk).
 - Music (tune.py) is on one tempo grid; video.py puts every line on a bar and time-stretches the chant (pitch kept).
   Chatterbox can't sing: sing.py (pyworld/WORLD) re-pitches the chant per syllable onto a melody that fits tune.py's
   chords (2 bars a line, same tune per verse; --chant = old chant). Whisper clarity: chant 0.95, sung ~0.65. Owner singing to output/guide.wav as audio/vocals.wav replaces it

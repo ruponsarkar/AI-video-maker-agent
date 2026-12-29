@@ -341,7 +341,26 @@ def render(folder, guide=False):
 
 def kit(folder):
     import rkit
+    laughing_faces(folder)
     rkit.build(folder, settings(), redo="--redo" in sys.argv)
+
+
+def laughing_faces(folder):
+    """The thumbnails' laughing close-ups (rhyme/happy.py), once per character. Without them the kit still works,
+    with the standing art."""
+    import happy
+    script = json.load(open(os.path.join(folder, "script.json"), encoding="utf-8"))
+    need = happy.needed(c for s in script["scenes"] for c in s["cast"])
+    if not need or not settings().get("ai_pictures", True) or "--no-draw" in sys.argv:
+        return
+    print(f"\n== Happy faces for the thumbnail: {', '.join(need)}", flush=True)
+    import motion
+    for k in need:
+        motion.sprite(k)   # makes a missing cut-out here: venv-voice can't (no onnxruntime)
+    env = {k: v for k, v in os.environ.items() if k != "CUDA_VISIBLE_DEVICES"}
+    if subprocess.run([os.path.join(ROOT, "venv-voice", "bin", "python"), os.path.join(CODE, "happy.py"), *need],
+                      env=env).returncode != 0:
+        print("  couldn't draw them; the thumbnail uses the normal faces")
 
 
 def upload(folders):

@@ -289,6 +289,15 @@ category, a "Hindi Rhymes" playlist (`"playlist"` in settings.json) and the chan
 YouTube removes or demonetises kids' channels with low-effort mass-produced videos. What keeps this on the right
 side: your own words, your own voice where you can, one rhyme at a time, and watching each video before publishing.
 
+### Thumbnails
+
+Small children can't read, so thumbnails have no words: big laughing faces, bright colours and things to point at
+(thumb.py). `thumbnail_a` = the song's star with Golu in the song's place, `thumbnail_b` = everybody and a rainbow.
+The laughing faces (`rhymes/cast_art/<kind>_happy.png`) are drawn once per character by happy.py when the kit is made;
+don't like one? `venv-voice/bin/python rhyme/happy.py lion --redo`, then `python rhyme.py kit <slug>`. (Don't redo the
+elephant: from its art it comes out realistic, so its face was picked by hand.) Your own finished thumbnail:
+`images/thumb.jpg` (a) or `images/thumb_b.jpg` (b).
+
 ## Folders
 
 ```

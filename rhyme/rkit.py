@@ -6,13 +6,11 @@ import json
 import os
 import sys
 
-from PIL import Image, ImageDraw, ImageFilter
+from PIL import Image
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 from critters import Critter  # noqa: E402
-from stage import Stage  # noqa: E402
-from video import WORD_COLOURS, font  # noqa: E402
 
 TW, TH = 1280, 720
 
@@ -32,89 +30,54 @@ def make_details(script, settings):
             "hook": f"{first.rstrip('.!?, ')}... Aao saath mein gaayein!",
             "tags": list(dict.fromkeys(tags)), "hashtags": ["#HindiRhymes", "#KidsSongs", "#BalGeet"],
             "category": "education", "playlist": playlist,
-            "thumbnails": [{"layout": "hero", "text": title.upper()}, {"layout": "group", "text": title.upper()}]}
+            "thumbnails": [{"layout": "hero"}, {"layout": "group"}]}
 
 
 def own_picture(folder, spec):
-    """Your picture for this thumbnail: spec 'picture' (a file in images/), else images/thumb.*, else the title
-    picture p01 (thumbnail a) or the end picture (thumbnail b)."""
+    """Your own ready-made picture for this thumbnail, used as it is: spec 'picture' (a file in images/), else
+    images/thumb.* (thumbnail a) or images/thumb_b.* (thumbnail b)."""
     import pictures
     names = [spec["picture"]] if spec.get("picture") else []
-    names += ["thumb", "p01"] if spec.get("layout") != "group" else ["thumb_b", "thumb"]
-    if spec.get("layout") == "group":
-        path = os.path.join(folder, "pictures.json")
-        if os.path.exists(path):
-            names.append(json.load(open(path, encoding="utf-8"))["pictures"][-1]["id"])
-        names.append("p01")
+    names += ["thumb"] if spec.get("layout") != "group" else ["thumb_b"]
     for n in names:
         direct = os.path.join(folder, "images", n)
-        if os.path.exists(direct) and not n.lower().endswith((".mp4", ".webm", ".mov")):
-            return direct
-        found = pictures.find_file(folder, os.path.splitext(n)[0])
+        found = direct if os.path.isfile(direct) else pictures.find_file(folder, os.path.splitext(n)[0])
         if found and not found.lower().endswith((".mp4", ".webm", ".mov")):
             return found
     return None
 
 
-def thumbnail(spec, script, path, folder=None):
-    scene = script["scenes"][0]
-    stage = Stage(scene["place"], 0)
-    img = stage.frame(2.0).resize((TW, TH)).convert("RGBA")
-    kinds = list(dict.fromkeys(c for s in script["scenes"] for c in s["cast"]))
-    d = ImageDraw.Draw(img)
-    mine = own_picture(folder, spec) if folder else None
+def thumbnail(spec, script, path, folder):
+    """No words (the viewers can't read yet): big happy faces, see thumb.py."""
+    import thumb
+    from motion import cover
+    mine = own_picture(folder, spec)
     if mine:
-        from motion import compose_still, cover
-        slot = None
-        plan = os.path.join(folder, "pictures.json")   # not `path`: that is where the thumbnail is saved
-        if os.path.exists(plan):
-            pid = os.path.splitext(os.path.basename(mine))[0]
-            slot = next((s for s in json.load(open(plan, encoding="utf-8"))["pictures"] if s["id"] == pid), None)
-        img = compose_still(folder, slot, (TW, TH)) if slot else None   # the characters stand in the scene
-        if img is None:
-            img = cover(Image.open(mine).convert("RGB"), TW, TH).convert("RGBA")
-        text_y, align = 30, "center"
-    elif spec.get("layout") == "group":
-        for k, kind in enumerate(kinds[:3]):
-            spr = Critter(kind).image(0.7 if k == 0 else 0, False, 0.2)
-            s = 380 / spr.height * (1.2 if k == 0 else 0.95)
-            spr = spr.resize((int(spr.width * s), int(spr.height * s)), Image.LANCZOS)
-            x = TW * (0.5, 0.2, 0.8)[k] - spr.width / 2
-            y = TH * 0.3 if Critter(kind).floats else TH - spr.height - 10
-            img.alpha_composite(spr, (int(x), int(y)))
-        text_y, align = 30, "center"
+        img = cover(Image.open(mine).convert("RGB"), TW, TH)
     else:
-        glow = Image.new("RGBA", (TW, TH), (0, 0, 0, 0))
-        ImageDraw.Draw(glow).ellipse([TW * 0.5, 40, TW * 1.05, TH + 60], fill=(255, 255, 200, 170))
-        img.alpha_composite(glow.filter(ImageFilter.GaussianBlur(50)))
-        spr = Critter(kinds[0]).image(0.7, False, 0.2)
-        s = 620 / spr.height
-        spr = spr.resize((int(spr.width * s), int(spr.height * s)), Image.LANCZOS)
-        img.alpha_composite(spr, (int(TW * 0.74 - spr.width / 2), int(TH - spr.height + 20)))
-        text_y, align = 60, "left"
-    d = ImageDraw.Draw(img)
-    rows, cur = [], ""
-    for w in spec.get("text", "").split():
-        if cur and len(cur) + len(w) > 12:
-            rows.append(cur)
-            cur = w
-        else:
-            cur = f"{cur} {w}".strip()
-    rows.append(cur)
-    y = text_y
-    for r in rows[:3]:
-        size = 120
-        f = font(size)
-        limit = TW - 100 if align == "center" else TW * 0.55
-        while f.getlength(r) > limit and size > 56:
-            size -= 6
-            f = font(size)
-        x = (TW - f.getlength(r)) / 2 if align == "center" else 50
-        for k, ch in enumerate(r):
-            d.text((x, y), ch, font=f, fill=WORD_COLOURS[k % len(WORD_COLOURS)], stroke_width=9, stroke_fill=(255, 255, 255))
-            x += f.getlength(ch)
-        y += size + 6
-    img.convert("RGB").save(path, "JPEG", quality=90)
+        img = thumb.make(spec.get("layout", "hero"), kinds_of(script), script, scenery(folder))
+    img.convert("RGB").save(path, "JPEG", quality=92)
+
+
+def kinds_of(script):
+    """The song's characters, its star first, then Golu."""
+    import story
+    main = script.get("main") or []
+    kinds = list(dict.fromkeys([*([main] if isinstance(main, str) else main),
+                                *(c for s in script["scenes"] for c in s["cast"])]))
+    mate = story.companion()
+    return sorted(kinds, key=lambda k: (kinds.index(k) > 0, k != mate)) or ["boy"]
+
+
+def scenery(folder):
+    """A background of the song without characters in it: the title picture, when it was drawn in layers."""
+    plan = os.path.join(folder, "pictures.json")
+    if os.path.exists(plan):
+        for s in json.load(open(plan, encoding="utf-8"))["pictures"]:
+            f = os.path.join(folder, "images", s.get("ai_file") or "-")
+            if s.get("ai_layers") and os.path.exists(f):
+                return Image.open(f)
+    return None
 
 
 def build(folder, settings, redo=False):
@@ -176,7 +139,7 @@ def build(folder, settings, redo=False):
               "- Category: Education", "- Language: Hindi", f"- Playlist: {info.get('playlist', 'Hindi Rhymes')}", "",
               "## Before you publish", "- [ ] Watched it all with sound", "- [ ] Every word right for small children",
               "- [ ] The words are new (not copied from a film song or a modern published rhyme)",
-              "- [ ] Thumbnail readable at phone size"]
+              "- [ ] Thumbnail: faces whole and happy at phone size"]
     open(os.path.join(out, "upload.md"), "w", encoding="utf-8").write("\n".join(lines) + "\n")
     print(f"  kit: {out} ({len(info.get('thumbnails', []))} thumbnails)" + "".join(f"\n  fix first: {p}" for p in problems))
     return problems

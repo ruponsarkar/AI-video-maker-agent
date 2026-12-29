@@ -27,6 +27,8 @@ DETAILS = os.path.join(OUT_DIR, "details.json")
 SCENE_GAP = 0.35   # must match GAP in animate.py
 MAX_THUMB_BYTES = 2 * 1024 * 1024  # YouTube's limit
 SCAM_WORDS = re.compile(r"scam|fraud|thag|nakli|phishing|otp|hack", re.I)
+# the AI's instructions copied as if they were the answer
+PLACEHOLDER = re.compile(r"title options|\d+ characters|characters se kam|searchable hinglish|^\W*$", re.I)
 DEVANAGARI = re.compile(r"[\u0900-\u097F]")   # the thumbnail font can't draw it; titles stay Roman
 ICON_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "assets", "icons")
 TOPIC_ICONS = [(r"bank|rbi|loan|deposit|byaj|interest", "bank"), (r"paisa|money|rupee|rs\b|crore|salary", "money"),
@@ -261,8 +263,8 @@ def details_from_metadata(script):
     """First draft of details.json from metadata.md, for you to edit."""
     meta = open("metadata.md", encoding="utf-8").read() if os.path.exists("metadata.md") else ""
     titles = unique([roman_only(t) for t in re.findall(r"^- (.+)$", section(meta, "Title options"), re.M)]
-                    + [roman_only(script.get("title", ""))])
-    titles = [t for t in titles if 0 < len(t) <= 100][:2]
+                    + [roman_only(script.get("title", "")), roman_only(script.get("topic", ""))])
+    titles = [t for t in titles if 0 < len(t) <= 100 and not PLACEHOLDER.search(t)][:2]
     words = unique([roman_only(w) for w in re.findall(r"'([^']+)'", section(meta, "Thumbnail text"))])
     words = [w for w in words if len(w.split()) >= 2]
     description = section(meta, "Description")
@@ -310,7 +312,7 @@ def make_chapters(script, names, length):
         beats = scene.get("beats") or [{}]
         visual = beats[0].get("visual") or {}
         if visual.get("type") == "chapter":
-            part = str(visual.get("part", ""))
+            part = str(visual.get("part") or len(chapters))   # newer part cards have no number: use the order
             chapters.append((names.get(part) or scene.get("on_screen", f"Part {part}"), cursor))
         timing = f"audio/scene_{i:02d}.json"
         if not os.path.exists(timing):
@@ -362,6 +364,8 @@ def main():
     tags = ", ".join(info.get("tags", []))
     problems = []
     for t in titles:
+        if PLACEHOLDER.search(t):
+            problems.append(f"This isn't a real title, change it in {DETAILS}: {t}")
         if len(t) > 100:
             problems.append(f"Title is {len(t)} characters; the limit is 100: {t}")
     for spec in info.get("thumbnails", []):

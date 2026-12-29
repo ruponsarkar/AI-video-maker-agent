@@ -78,8 +78,7 @@ MOVES = {
 }
 DEFAULT_MOVE = "the characters smile, look around, wave and sway gently, hair and clothes moving in a soft breeze"
 STYLE = ("3D animated cartoon for small children like a modern 3D kids' TV show, high quality CGI animation, cute "
-         "characters with big expressive eyes and faces, lively bouncy cartoon acting with squash and stretch, "
-         "characters move their whole bodies, arms and heads, smooth motion, soft cinematic lighting, vibrant colours")
+         "characters with big expressive eyes and happy faces, gentle cheerful cartoon acting, smooth steady motion, soft cinematic lighting, vibrant colours")
 
 
 def clip_dir(folder):
@@ -102,13 +101,9 @@ def move_for(slot):
     return DEFAULT_MOVE
 
 
-# a different camera for every shot, like a real cartoon (the same chorus line gets a new one each time it comes back)
-CAMERAS = ["Wide shot, the camera slowly moves in a little towards the characters",
-           "The camera slowly circles around the characters",
-           "Medium shot, the camera tracks sideways along with the action",
-           "Low angle, the camera rises slowly to look down at the characters",
-           "Medium shot that slowly pulls back to show the whole place",
-           "The camera pans gently from left to right across the scene"]
+# The camera holds still. Asked for "medium shot", "low angle" or "circles around", the model dissolves from the start
+# picture to a new one: ghosts, two faces, a second Golu (11 Dec). The variety comes from the pictures.
+CAMERAS = ["The camera holds still"]
 LONG = MAX_FRAMES / FPS * 1.2   # a picture longer than this gets a second clip that carries on from the first
 
 
@@ -125,7 +120,35 @@ def story_move(slot, cast, ground):
     if not any(k in ("boy", "girl") for k in ground):    # nobody may walk in
         doing = re.sub(r"\b(children|kids?|people|friends|everyone|others|another \w+|crowd)\b", "", doing, flags=re.I)
     import story as storymod
-    return storymod.only_cast(re.sub(r"\s+", " ", doing).strip(" ,"), ground)
+    doing = storymod.only_cast(re.sub(r"\s+", " ", doing).strip(" ,"), ground)
+    if TOUCHING.search(doing):
+        names = [{"boy": "the boy", "girl": "the girl"}.get(k, f"the {k}") for k in ground]
+        return side_by_side(names, doing)
+    return doing
+
+
+# Characters start apart in the picture. "hugs", "rides on", "sits in the boat" make the model jump to a new picture
+# and melt them together (Golu inside the elephant, a face on a face), so those become something they do side by side.
+TOUCHING = re.compile(
+    r"\b(hug\w*|cuddl\w*|embrac\w*|kiss\w*|nuzzl\w*|snuggl\w*|strok\w*|pet(?:s|ting)|pats?|patting|tickl\w*|holds? hands|"
+    r"holding hands|holds? (?:the|his|her|its) (?:%s)|lifts? (?:him|her|it|the)|carr(?:y|ies|ying)|rid(?:e|es|ing)|row(?:s|ing)|climb\w*|board\w*|"
+    r"sits? (?:on|in|inside|beside)|sitting (?:on|in)|lands? (?:on|beside)|jumps? (?:on|into|onto|over)|gets? (?:on|in|into)|"
+    r"hops? (?:on|into|onto)|inside|on (?:his|her|its|the \w+'s) (?:back|shoulders?|hand|head|arm|lap)|shoulder|"
+    r"leans?|leaning|rests? (?:on|against)|wrap\w*|chas\w*|hid(?:e|es|ing)|peek\w*|behind|disappear\w*|appears?|enters?|"
+    r"leaves|walks? away|runs? (?:to|toward|towards|into|after)|feed\w*|in a circle|circles? around|around (?:him|her|it))\b"
+    % "duck|parrot|lion|elephant|cat|dog|rabbit|monkey|frog|peacock|cow|train|boy|girl", re.I)
+APART = ["{a} sways and dances with a big smile while {b} claps and laughs", "{a} bounces up and down happily while {b} waves",
+         "{a} nods to the music while {b} dances with both arms up", "{a} looks at {b} and laughs, and {b} laughs and waves back",
+         "{a} and {b} dance to the same beat, swaying left and right"]
+ALONE = ["{a} dances and claps with a big smile", "{a} waves and laughs", "{a} bounces happily and looks around"]
+
+
+def side_by_side(names, text):
+    pick = sum(map(ord, text))
+    if len(names) == 1:
+        return ALONE[pick % len(ALONE)].format(a=names[0])
+    out = APART[pick % len(APART)].format(a=names[0], b=names[1])
+    return out + (f", and {names[2]} dances too" if len(names) > 2 else "")
 
 
 NUMBER = {1: "one", 2: "two", 3: "three", 4: "four"}
@@ -194,7 +217,9 @@ def prompt_for(slot, shown, cast, shot=0):
     where = (slot.get("setting") or "").strip().rstrip(".")
     if not where and "Scene:" in slot.get("prompt", ""):   # title and end pictures: where the picture prompt drew
         where = slot["prompt"].split("Place:", 1)[1].split(".")[0].strip() if "Place:" in slot["prompt"] else ""
-    who = "; ".join(describe(k, cast) for k in ground)
+    # where each one stands in the start picture (motion.place_cast): keeps them from swapping or doubling
+    sides = {1: ["in the middle"], 2: ["on the left", "on the right"], 3: ["on the left", "in the middle", "on the right"]}
+    who = "; ".join(f"{p}, {describe(k, cast)}" for k, p in zip(ground, sides.get(n, [""] * n)))
     told = story_move(slot, cast, ground)
     move = told or move_for(slot)
     if n == 1 and not told:   # one character: say so everywhere, in the singular
@@ -205,23 +230,23 @@ def prompt_for(slot, shown, cast, shot=0):
             move = move.replace(a, b)
         move = " ".join(VERB_ONE.get(w.rstrip(",."), w.rstrip(",.")) + w[len(w.rstrip(",.")):] for w in move.split(" "))
     count = NUMBER.get(n, str(n))
-    alone = (f"Only {count} {'child' if kids else 'character'} in the whole video, alone, no other children or people"
-             if n == 1 else f"Exactly {count} {'children' if kids else 'characters'} in the whole video, "
-                            "no other children or people")
     camera = CAMERAS[shot % len(CAMERAS)]
     if told:   # the line's action, plus the small natural movement that makes a cartoon feel alive
         alive = ("hair and clothes moving naturally" if all(k in ("boy", "girl") for k in ground) else
                  "fur, ears and tail moving naturally" if not any(k in ("boy", "girl") for k in ground) else
                  "hair, clothes and fur moving naturally")
-        move += (", " if move else "") + f"with lively, expressive cartoon acting, {alive}"
+        move += (", " if move else "") + f"with a happy face, {alive}"
     names = {"moon": "crescent moon", "star": "little star", "sun": "sun"}
     sky_line = (" The smiling " + " and the ".join(names.get(k, k) for k in sky)
                 + (" stay" if len(sky) > 1 else " stays") + " in the sky." if sky and slot.get("ai_layers") else "")
     # no light or time of day: the start picture decides it (some "night" lines are drawn in daylight)
-    return (f"{STYLE}. {count.capitalize()} {'children' if kids and n > 1 else 'child' if kids else 'characters' if n > 1 else 'character'}: "
-            f"{who}" + (f", in {where[:1].lower() + where[1:]}" if where else "") + f". {move.capitalize()}. {camera}."
-            f"{sky_line} {alone}; the whole body always in view, never a big face close-up; same faces and clothes "
-            "from start to end.")
+    # Only what we WANT to see: FastWan runs without guidance, so the negative prompt does nothing, and naming a thing
+    # here ("no other children", "never a close-up") only puts it in the model's head.
+    return (f"{STYLE}. One continuous shot. {camera}. "
+            f"{count.capitalize()} {'children' if kids and n > 1 else 'child' if kids else 'characters' if n > 1 else 'character'}: "
+            f"{who}" + (f". The place: {where[:1].lower() + where[1:]}" if where else "") + f". {move.capitalize()}. "
+            f"{'Each one stays' if n > 1 else 'The character stays'} in the same spot, full body, feet on the ground, "
+            f"same size, same face and same clothes from start to end.{sky_line}")
 
 
 # pictures with only the sky (moon, stars, sun): the world moves, nobody is added. A plain prompt made the model
@@ -332,18 +357,6 @@ def review(folder):
     rows = []
     for name in sorted(f for f in os.listdir(out) if f.endswith(".mp4") and "_" not in f):
         path = os.path.join(out, name)
-        def humans(frame):
-            seen = look(frame)
-            hs = seen.get("humans") if isinstance(seen.get("humans"), list) else []
-            hs = [h for h in hs if not re.search(r"\b(train|engine|animal|toy|lion|parrot|elephant|duck|frog|cow|"
-                                                r"cat|dog|monkey|peacock|rabbit|bird|sun|moon|star|fish)\b", str(h), re.I)]
-            return len(hs), seen.get("same_human_twice") is True
-        try:   # the start frame is exactly what the picture holds: the clip is compared with IT (gemma's counting
-            base = humans(job["start"])[0] if os.path.exists(job["start"]) else want   # bias cancels out)
-        except Exception as e:  # noqa: BLE001
-            report.append(f"{job['id']}: not checked ({e})")
-            continue
-        want = max(want, base)
         n = int(subprocess.run(["ffprobe", "-v", "error", "-count_packets", "-select_streams", "v", "-show_entries",
                                 "stream=nb_read_packets", "-of", "csv=p=0", path], capture_output=True, text=True)
                 .stdout.strip() or 0)
@@ -498,8 +511,6 @@ def make(folder, fast=False, only=None, low_ram=False):
                 subprocess.run(["ffmpeg", "-v", "error", "-y", "-sseof", "-0.1", "-i", part_a, "-frames:v", "1",
                                 "-update", "1", last], check=False)
                 cont = job["prompt"]
-                for cam in CAMERAS:   # the first part's camera kept pushing in: part 2 pulls back to a wide shot
-                    cont = cont.replace(cam, "The camera slowly pulls back to a wide shot showing the whole body")
                 second, msg2 = generate(cont + " The action carries on smoothly from this moment.", last,
                                         job["extend"], job["seed"] + 1) if os.path.exists(last) else (None, "no last frame")
                 if second:

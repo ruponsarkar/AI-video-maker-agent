@@ -265,7 +265,17 @@ def acting(slot):
     ground = [k for k in slot.get("cast", []) if k in KINDS and not KINDS[k][4]]
     # only ONE character: the image model draws two characters doing something as clones and merged bodies
     # (chhuk-chhuk p02: three Golus, no train). Two or more are layered: background + each one's own art.
-    return len(ground) == 1 and slot["role"] not in ("title", "end") and any(a in act for a in ACTIONS)
+    # Off since 11 Dec: even one child came out as a different boy (orange t-shirt) or as three of him (haathi-ka-hatha
+    # p10, p19). Now every scene is layered, so everybody always has their own art; the clip adds the action.
+    # "drawn_actions": true in rhymes/settings.json turns the old way on.
+    return drawn_actions() and len(ground) == 1 and slot["role"] not in ("title", "end") and any(a in act for a in ACTIONS)
+
+
+def drawn_actions():
+    try:
+        return bool(json.load(open(os.path.join(ROOT, "rhymes", "settings.json"), encoding="utf-8")).get("drawn_actions"))
+    except (OSError, ValueError):
+        return False
 
 
 def action_phrase(slot):
@@ -298,9 +308,9 @@ def build(folder, ask_model=True):
             continue
         ground = [k for k in s["cast"] if k in KINDS and not KINDS[k][4]]
         ai = find_file(folder, before["id"])
-        if len(ground) > 1 and s["role"] not in ("title", "end") and ai and os.path.basename(ai) == before.get("ai_file"):
+        if len(ground) > (1 if drawn_actions() else 0) and s["role"] not in ("title", "end") and ai and os.path.basename(ai) == before.get("ai_file"):
             os.remove(ai)
-            print(f"  {s['id']}: drawn as one picture with {len(ground)} characters (clones): drawn again in layers")
+            print(f"  {s['id']}: drawn as one whole picture (wrong or double characters): drawn again in layers")
             for key in ("ai", "ai_file", "ai_layers", "sd_prompt", "seed"):
                 before.pop(key, None)
     for s in plan:   # the line's meaning or cast changed (story.json): plan it again and draw its AI picture again

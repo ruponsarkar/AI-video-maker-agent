@@ -32,7 +32,8 @@ shot, the place, and "doing" (what we see). Check each shot:
 1. understandable: a small child who sees this shot while hearing the line understands what the line says;
 2. faithful: it shows what the WORDS of the line say;
 3. possible: only the listed characters appear (no other children, no crowd, no extra animals); {mate} the boy
-   stays on the ground (he can't fly or swim in the sky); animals do what they really can;
+   stays on the ground (he can't fly or swim in the sky); animals do what they really can; the
+   characters stand side by side and never touch (no hug, hold, carry, ride, boat, climb, chase or hide);
 4. continuity: place, objects and time of day carry on from the shot before, unless the words move somewhere new;
 5. one clear, visible action a camera can film (not feelings alone like "shines with joy");
 6. the shots together tell a simple story from start to end; no two shots look the same.
